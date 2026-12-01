@@ -142,20 +142,14 @@ export async function getSharedSaleCart(request: AuthRequest, id: string, signal
   }
 
   signal.throwIfAborted();
-  const productIds = [...new Set(cart.items.map(({ original }) => original.productId))];
-  const products = await Promise.all(productIds.map(async (productId) => {
-    try {
-      return await requestJson<ProductDTO | null>(request, `/api/v1/products/${productId}`, { signal });
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 404) return null;
-      throw error;
-    }
-  }));
+  const items = cart.items.map(({ original }) => original);
+  const productIds = [...new Set(items.map((item) => item.productId))];
+  if (!productIds.length) return { items, products: [] };
 
-  return {
-    items: cart.items.map(({ original }) => original),
-    products: products.filter((product): product is ProductDTO => product != null),
-  };
+  const query = new URLSearchParams({ pageSize: String(productIds.length) });
+  productIds.forEach((id) => query.append("productIds", String(id)));
+  const { items: products } = await requestJson<PaginatedProducts>(request, `/api/v1/products?${query}`, { signal });
+  return { items, products };
 }
 
 export async function getSaleClients(request: AuthRequest, search: ClientSearch) {
