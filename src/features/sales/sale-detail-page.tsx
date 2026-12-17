@@ -25,6 +25,7 @@ export function SaleDetailPage() {
   const id = Number(routeId);
   const { request, session } = useAuth();
   const isAdmin = session?.user.roles.includes("Admin") ?? false;
+  const canAddSelectionHolds = isAdmin || (session?.user.roles.includes("Employee") ?? false);
   const { setAction, setHeading } = usePageActions();
   const { showToast } = useToast();
   const [sale, setSale] = useState<SaleDetailModel | null>(null);
@@ -202,7 +203,7 @@ export function SaleDetailPage() {
           <SaleDetailOverview sale={sale} isAdmin={isAdmin} busy={busy} onSave={saveHeader} onCancelSale={cancelCurrentSale} cancelError={mutationError} />
           {mutationError ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{mutationError}</p> : null}
           <SaleDetailProducts sale={sale} products={products} isAdmin={isAdmin} busy={busy} onSave={saveProducts} />
-          <SaleDetailSelectionHolds sale={sale} products={products} isAdmin={isAdmin} busy={busy} onAddHold={addHold} onResolveHold={resolveHold} onReturnHold={returnHold} onUndoResolution={undoHoldResolution} />
+          <SaleDetailSelectionHolds sale={sale} products={products} isAdmin={isAdmin} canAddSelectionHolds={canAddSelectionHolds} busy={busy} onAddHold={addHold} onResolveHold={resolveHold} onReturnHold={returnHold} onUndoResolution={undoHoldResolution} />
           <SaleDetailPayments sale={sale} isAdmin={isAdmin} busy={busy} terminals={terminals} onAdd={addPayment} onUpdate={updatePayment} onRefund={refundPayment} />
           <div className="@container">
             <div className="grid gap-5 @min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">

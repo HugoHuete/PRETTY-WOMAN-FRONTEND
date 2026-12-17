@@ -207,7 +207,7 @@ function DeliveryCard({ sale, delivery, isAdmin, busy, catalogs, saveError, onCl
       ) : null}
     </header>
     <dl className="mt-3 grid gap-3 rounded-lg bg-pw-canvas p-3 text-sm wrap-anywhere @min-[32rem]:grid-cols-3"><div><dt className="text-xs text-pw-muted">Agencia</dt><dd className="font-bold">{delivery.deliveryAgencyName ?? "—"}</dd></div><div><dt className="text-xs text-pw-muted">Municipio</dt><dd className="font-bold">{delivery.municipalityName ?? "—"}</dd></div><div><dt className="text-xs text-pw-muted">Costo de envío</dt><dd className="font-bold tabular-nums">{money.format(delivery.shippingChargedToClient)}</dd></div><div className="min-w-0 @min-[32rem]:col-span-3"><dt className="text-xs text-pw-muted">Dirección</dt><dd className="break-words font-bold">{delivery.deliveryAddress || "Dirección registrada en la clienta"}</dd></div>{delivery.comments ? <div className="@min-[32rem]:col-span-3"><dt className="text-xs text-pw-muted">Comentario</dt><dd className="font-bold">{delivery.comments}</dd></div> : null}</dl>
-    {canSend || (isAdmin && [4, 6].includes(delivery.deliveryStatusId)) ? <div className="mt-4 flex flex-wrap gap-2">{canSend ? <button type="button" disabled={busy} onClick={() => void onAction(delivery.id, "send")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white">Marcar despachada</button> : null}{isAdmin && delivery.deliveryStatusId === 4 ? <><button type="button" disabled={busy} onClick={() => void onAction(delivery.id, hasPendingSelection ? "delivered-pending-selection" : "complete")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white">Confirmar entrega</button><button type="button" disabled={busy} onClick={() => void onAction(delivery.id, "fail")} className="min-h-9 rounded-lg border border-pw-line px-3 text-xs font-bold">Registrar falla</button></> : null}{isAdmin && delivery.deliveryStatusId === 6 ? <button type="button" disabled={busy || openHolds} title={openHolds ? "Resuelve primero los apartados pendientes." : undefined} onClick={() => void onAction(delivery.id, "complete")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white disabled:opacity-50">Finalizar entrega</button> : null}</div> : null}
+    {canSend || [4, 6].includes(delivery.deliveryStatusId) ? <div className="mt-4 flex flex-wrap gap-2">{canSend ? <button type="button" disabled={busy} onClick={() => void onAction(delivery.id, "send")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white">Marcar despachada</button> : null}{delivery.deliveryStatusId === 4 ? <><button type="button" disabled={busy} onClick={() => void onAction(delivery.id, hasPendingSelection ? "delivered-pending-selection" : "complete")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white">Confirmar entrega</button><button type="button" disabled={busy} onClick={() => void onAction(delivery.id, "fail")} className="min-h-9 rounded-lg border border-pw-line px-3 text-xs font-bold">Registrar falla</button></> : null}{delivery.deliveryStatusId === 6 ? <button type="button" disabled={busy || openHolds} title={openHolds ? "Resuelve primero los apartados pendientes." : undefined} onClick={() => void onAction(delivery.id, "complete")} className="min-h-9 rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white disabled:opacity-50">Finalizar entrega</button> : null}</div> : null}
     {isAdmin && delivery.deliveryStatusId === 1 && refundInfo.blocked ? <p className="mt-2 text-xs text-pw-muted">No se puede reembolsar solo el envío porque un pago en tarjeta o dólares también cubre productos. Reembolsa ese pago completo primero.</p> : null}
     {editing ? <SaleDeliveryEditDialog delivery={delivery} catalogs={catalogs} busy={busy} saveError={saveError} onClientUpdated={onClientUpdated} onClose={() => setEditing(false)} onSave={(payload) => onEdit(delivery.id, payload)} /> : null}
     {canceling ? <CancelDeliveryDialog delivery={delivery} refundAmount={refundInfo.amount} busy={busy} onClose={() => setCanceling(false)} onConfirm={() => onAction(delivery.id, "cancel")} /> : null}
@@ -306,10 +306,11 @@ function SelectionHoldDecisionDialog({ pending, itemName, itemDetails, busy, onC
   </dialog>, document.body);
 }
 
-export function SaleDetailSelectionHolds({ sale, products, isAdmin, busy, onAddHold, onResolveHold, onReturnHold, onUndoResolution }: {
+export function SaleDetailSelectionHolds({ sale, products, isAdmin, canAddSelectionHolds, busy, onAddHold, onResolveHold, onReturnHold, onUndoResolution }: {
   sale: SaleDetail;
   products: ProductDTO[];
   isAdmin: boolean;
+  canAddSelectionHolds: boolean;
   busy: boolean;
   onAddHold: (payload: CreateSaleSelectionProductPayload[]) => Promise<boolean>;
   onResolveHold: (holdId: number, selected: boolean) => Promise<boolean>;
@@ -318,7 +319,7 @@ export function SaleDetailSelectionHolds({ sale, products, isAdmin, busy, onAddH
 }) {
   const [addingHold, setAddingHold] = useState(false);
   const [pendingDecision, setPendingDecision] = useState<SelectionHoldDecision | null>(null);
-  const canManageHolds = isAdmin && ![5, 6].includes(sale.saleStatusId) && sale.deliveries.every((delivery) => delivery.deliveryStatusId === 1);
+  const canAddHold = canAddSelectionHolds && sale.saleChannelId !== 1 && ![5, 6].includes(sale.saleStatusId) && sale.deliveries.every((delivery) => delivery.deliveryStatusId === 1);
   const canResolveHolds = isAdmin && ![5, 6].includes(sale.saleStatusId);
   const pendingChoice = pendingDecision ? variantName(pendingDecision.hold, products) : null;
   const itemName = pendingChoice ? `${pendingChoice.product.code} · ${pendingChoice.product.subcategoryName || pendingChoice.product.name}` : pendingDecision ? `Producto #${pendingDecision.hold.productId}` : "";
@@ -332,10 +333,10 @@ export function SaleDetailSelectionHolds({ sale, products, isAdmin, busy, onAddH
     return saved;
   };
 
-  if (!sale.selectionHolds.length && !canManageHolds) return null;
+  if (!sale.selectionHolds.length && !canAddHold) return null;
   return <>
     <section className="rounded-2xl border border-pw-line bg-white p-5 shadow-sm sm:p-6" aria-labelledby="sale-holds-title">
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 id="sale-holds-title" className="text-base font-extrabold">Prendas en selección</h2></div>{canManageHolds ? <button type="button" disabled={busy} onClick={() => setAddingHold(true)} className="min-h-9 rounded-lg border border-pw-brand px-3 text-xs font-bold text-pw-brand-deep">Agregar prenda</button> : null}</header>
+      <header className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 id="sale-holds-title" className="text-base font-extrabold">Prendas en selección</h2></div>{canAddHold ? <button type="button" disabled={busy} onClick={() => setAddingHold(true)} className="min-h-9 rounded-lg border border-pw-brand px-3 text-xs font-bold text-pw-brand-deep">Agregar prenda</button> : null}</header>
       <div className="mb-1 hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(8rem,.9fr)_minmax(3rem,.35fr)_minmax(3.5rem,.35fr)_12rem] gap-3 border-b border-pw-line pb-2 text-[10px] font-bold uppercase tracking-wide text-pw-muted xl:grid"><span>Prenda</span><span>Presentación</span><span>Estado</span><span className="text-center">Talla</span><span className="text-center">Cantidad</span><span className="sr-only">Acciones</span></div><ul className="divide-y divide-pw-line">{sale.selectionHolds.map((hold) => {
         const choice = variantName(hold, products);
         const active = hold.productHoldStatusId === 1;
@@ -359,7 +360,7 @@ export function SaleDetailSelectionHolds({ sale, products, isAdmin, busy, onAddH
       })}</ul>
       {!sale.selectionHolds.length ? <p className="rounded-xl border border-dashed border-pw-line py-6 text-center text-sm text-pw-muted">No hay prendas pendientes de selección.</p> : null}
     </section>
-    {addingHold ? <AddHoldDialog existingProductIds={sale.selectionHolds.map((hold) => hold.productId)} busy={busy} onClose={() => setAddingHold(false)} onSave={onAddHold} /> : null}
+    {canAddHold && addingHold ? <AddHoldDialog existingProductIds={sale.selectionHolds.map((hold) => hold.productId)} busy={busy} onClose={() => setAddingHold(false)} onSave={onAddHold} /> : null}
     {pendingDecision ? <SelectionHoldDecisionDialog pending={pendingDecision} itemName={itemName} itemDetails={itemDetails} busy={busy} onClose={() => setPendingDecision(null)} onConfirm={confirmDecision} /> : null}
   </>;
 }

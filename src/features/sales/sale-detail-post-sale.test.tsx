@@ -84,7 +84,7 @@ it('identifica la talla entregada y conserva los datos de la corrección si fall
 });
 
 describe('crear cambio', () => {
-  it('permite entregar una prenda buscada con descuento aunque la prenda original no tenga existencias', async () => {
+  it('permite a Vendedor crear un cambio con descuento aunque la prenda original no tenga existencias', async () => {
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
     const product = (code: number, id: number, availableQuantity: number) => ({ code, name: `Prenda ${code}`, presentations: [{ id, name: 'Presentación', sizes: [{ id, sizeName: '9', availableQuantity, salePrice: 1100, discountedSalePrice: code === 7712 ? 1000 : null }] }] }) as unknown as ProductDTO;
@@ -98,7 +98,8 @@ describe('crear cambio', () => {
       catch { return false; }
     });
     const agencies = [{ id: 1, name: 'Agencia' }] as SaleDeliveryAgency[];
-    render(<SaleDetailPostSale sale={sale} products={[original]} catalogLoading={false} agencies={agencies} terminals={[]} isAdmin busy={false} onMutation={onMutation} />);
+    render(<SaleDetailPostSale sale={sale} products={[original]} catalogLoading={false} agencies={agencies} terminals={[]} isAdmin={false} busy={false} onMutation={onMutation} />);
+    expect(screen.queryByRole('button', { name: 'Solicitar devolución' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Crear cambio' }));
     const dialog = screen.getByRole('dialog', { name: 'Crear cambio' });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar código 7711/ }));
