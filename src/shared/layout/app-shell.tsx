@@ -7,6 +7,7 @@ import {
   type NavigationIcon,
 } from "../navigation/app-navigation";
 import { PageActionsProvider, usePageActions } from "./page-actions-context";
+import { FloatingCalculator } from "../ui/floating-calculator";
 import { ToastProvider } from "../ui/toast-provider";
 
 const brandLogoUrl =
@@ -330,6 +331,8 @@ function AppShellContent() {
   });
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const location = useLocation();
+  const section = location.pathname.split("/")[1];
+  const showCalculator = ["sales", "shipments", "products", "finances"].includes(section);
   const groups = getVisibleNavigation(session?.user.roles ?? []);
   const currentGroup = groups.find((group) =>
     group.items.some((item) => item.to === location.pathname),
@@ -420,9 +423,10 @@ function AppShellContent() {
           </div>
         </header>
 
-        <main className="pw-workspace">
+        <main className={showCalculator ? "pw-workspace pb-20!" : "pw-workspace"}>
           <Outlet />
         </main>
+        {showCalculator && session ? <FloatingCalculator key={session.user.id} userId={session.user.id} /> : null}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 @theme {
   --color-pw-canvas: #fafafa;
+  --color-pw-surface: #fff;
   --color-pw-ink: #1c191b;
   --color-pw-muted: #68616a;
   --color-pw-line: #e7e5e4;
@@ -671,6 +672,7 @@
 
 :root[data-theme='dark'] {
   --color-pw-canvas: #171415;
+  --color-pw-surface: #242021;
   --color-pw-ink: #fff8f8;
   --color-pw-muted: #d6cdcf;
   --color-pw-line: #494041;
@@ -699,7 +701,7 @@
 :root[data-theme='dark'] .pw-profile-menu { background: #242021; }
 
 :root[data-theme='dark'] .bg-white {
-  background-color: #242021;
+  background-color: var(--color-pw-surface);
 }
 
 :root[data-theme='dark'] .pw-theme-button { background: #242021; }

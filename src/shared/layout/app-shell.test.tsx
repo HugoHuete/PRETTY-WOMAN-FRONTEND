@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -48,6 +48,90 @@ function renderShell(roles: string[] = ["Employee"], path = "/sales") {
 }
 
 describe("AppShell", () => {
+  it.each(["/sales/new", "/shipments/reconciliation", "/products", "/finances/loans/1"])(
+    "muestra la calculadora en %s", (path) => {
+      renderShell(["Admin"], path);
+      expect(screen.getByRole("button", { name: "Abrir calculadora" })).toBeVisible();
+    },
+  );
+
+  it("deja la calculadora fuera de las otras secciones", () => {
+    renderShell(["Admin"], "/clients");
+    expect(screen.queryByRole("button", { name: "Abrir calculadora" })).not.toBeInTheDocument();
+  });
+
+  it("calcula con el teclado y los botones, y devuelve el foco al cerrar", async () => {
+    const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+    });
+    try {
+      const user = userEvent.setup();
+      localStorage.removeItem("pw-calculator-history:user-1");
+      const sales = renderShell();
+      const trigger = screen.getByRole("button", { name: "Abrir calculadora" });
+      await user.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "Calculadora" });
+      const result = within(dialog).getByLabelText("Resultado");
+      await user.keyboard("1,25+2,5{Enter}");
+      expect(result).toHaveTextContent("3,75");
+      await user.click(within(dialog).getByRole("button", { name: "Dividir" }));
+      await user.click(within(dialog).getByRole("button", { name: "0" }));
+      await user.click(within(dialog).getByRole("button", { name: "Calcular resultado" }));
+      expect(result).toHaveTextContent("Error");
+      await user.keyboard("2*4");
+      await user.click(within(dialog).getByRole("button", { name: "Calcular resultado" }));
+      expect(result).toHaveTextContent("8");
+      await user.click(within(dialog).getByRole("button", { name: "Limpiar" }));
+      await user.click(within(dialog).getByRole("button", { name: "1" }));
+      await user.keyboard("+2{Enter}");
+      expect(result).toHaveTextContent(/^3$/);
+
+      await user.keyboard("{Delete}");
+      await user.keyboard("900+1200+1300+100");
+      expect(within(dialog).getByLabelText("Operación")).toHaveTextContent(/^900 \+ 1200 \+ 1300 \+ 100$/);
+      await user.keyboard("{Enter}");
+      expect(result).toHaveTextContent(/^3500$/);
+      expect(within(dialog).queryByLabelText("Operación")).not.toBeInTheDocument();
+      await user.keyboard("{Delete}");
+      await user.keyboard("12345678901,23+0{Enter}");
+      expect(result).toHaveTextContent(/^12345678901,23$/);
+      await user.keyboard("{Delete}");
+      await user.keyboard("1/3{Enter}");
+      expect(result).toHaveTextContent(/^0,3333$/);
+      await user.keyboard("*3{Enter}");
+      expect(result).toHaveTextContent(/^1$/);
+
+      within(dialog).getByRole("button", { name: "2" }).focus();
+      await user.keyboard("{Enter}");
+      expect(result).toHaveTextContent(/^2$/);
+      await user.keyboard("{Escape}");
+      expect(dialog).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+
+      await user.click(trigger);
+      await user.keyboard(Array.from({ length: 21 }, (_, index) => `{Delete}${index + 1}+1{Enter}`).join(""));
+      sales.unmount();
+
+      renderShell(["Employee"], "/shipments");
+      await user.click(screen.getByRole("button", { name: "Abrir calculadora" }));
+      await user.click(screen.getByText("Historial"));
+      const history = within(screen.getByRole("list", { name: "Cálculos recientes" })).getAllByRole("listitem");
+      expect(history).toHaveLength(20);
+      expect(history[0]).toHaveTextContent("21 + 1");
+      expect(history.at(-1)).toHaveTextContent("2 + 1");
+    } finally {
+      cleanup();
+      localStorage.removeItem("pw-calculator-history:user-1");
+      if (showModal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", showModal);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+      if (close) Object.defineProperty(HTMLDialogElement.prototype, "close", close);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    }
+  });
+
   it("opens the tablet menu and closes it with Escape", async () => {
     const user = userEvent.setup();
     renderShell();
