@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { LoadingButton } from "../../shared/ui/loading-button";
-import { SaleProductImage } from "./sale-product-image";
+import { ZoomableImage } from "../../shared/ui/zoomable-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProductDTO, ProductVariantDTO } from "../products/product-types";
 import { SelectControl } from "../../shared/ui/select-control";
@@ -48,7 +48,7 @@ function discountDraftLine(line: DraftLine, choice: ProductChoice, choices: Prod
     manualDiscountValue: line.manualDiscountValue ?? (Number(line.discountAmount) || 0),
   };
 }
-function ProductThumb({ choice }: { choice?: ProductChoice }) { return choice?.image ? <SaleProductImage src={choice.image} name={`Código ${choice.product.code} · ${choice.presentationName}`} className="h-14 w-12 shrink-0 rounded-lg bg-pw-brand-soft" /> : <span aria-hidden="true" className="grid h-14 w-12 shrink-0 place-items-center rounded-lg bg-pw-brand-soft text-sm font-bold text-pw-brand-deep">{choice ? choice.product.code : "—"}</span>; }
+function ProductThumb({ choice }: { choice?: ProductChoice }) { return choice?.image ? <ZoomableImage src={choice.image} name={`Código ${choice.product.code} · ${choice.presentationName}`} className="h-14 w-12 shrink-0 rounded-lg bg-pw-brand-soft" /> : <span aria-hidden="true" className="grid h-14 w-12 shrink-0 place-items-center rounded-lg bg-pw-brand-soft text-sm font-bold text-pw-brand-deep">{choice ? choice.product.code : "—"}</span>; }
 
 export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave, onMoveToSelection, mutationError }: {
   sale: SaleDetail; products: ProductDTO[]; isAdmin: boolean; busy: boolean; onSave: (payload: ReplaceSaleProductsPayload) => Promise<boolean>;

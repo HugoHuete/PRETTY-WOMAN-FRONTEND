@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductImageDTO } from "./product-types";
@@ -56,6 +56,22 @@ describe("ProductPresentationImages", () => {
     ).toHaveAttribute("src", primaryImage().thumbnailUrl);
     expect(screen.getByRole("img", { name: "Coral — imagen 2" })).toBeVisible();
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("abre la versión grande de una foto y cierra solo el visor con Escape", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    const user = userEvent.setup();
+    render(<ProductPresentationImages request={vi.fn()} productId={42} presentationId={7}
+      presentationName="Coral" initialImages={[primaryImage(), secondaryImage()]} />);
+
+    await user.click(screen.getByRole("button", { name: "Ampliar imagen de Coral — imagen 2" }));
+    const preview = screen.getByRole("dialog", { name: "Imagen de Coral — imagen 2" });
+    expect(within(preview).getByRole("img")).toHaveAttribute("src", secondaryImage().webUrl);
+    within(preview).getByRole("button", { name: "Cerrar imagen" }).focus();
+    await user.keyboard("{Escape}");
+    expect(preview).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
   });
 
   it("sube varios archivos y marca solo el primero como principal cuando no hay principal", async () => {

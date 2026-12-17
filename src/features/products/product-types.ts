@@ -92,6 +92,7 @@ export type ProductAvailability = "available" | "reserved" | "unavailable";
 export const defaultProductFilters: ProductFilters = {
   page: 1,
   pageSize: 40,
+  codeDescending: true,
   availability: "1",
   code: "",
   categoryId: "",
@@ -109,7 +110,7 @@ export function buildProductsPath(filters: ProductFilters): string {
   if (filters.categoryId.trim()) params.set("categoryId", filters.categoryId.trim());
   if (filters.subcategoryId.trim()) params.set("subcategoryId", filters.subcategoryId.trim());
   if (filters.sizeId.trim()) params.set("sizeId", filters.sizeId.trim());
-  if (filters.codeDescending) params.set("codeDescending", "true");
+  if (filters.codeDescending !== undefined) params.set("codeDescending", String(filters.codeDescending));
 
   return `/api/v1/products?${params.toString()}`;
 }

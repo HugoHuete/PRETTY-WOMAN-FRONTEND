@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-export function SaleProductImage({ src, name, className, fit = "cover" }: {
+export function ZoomableImage({ src, previewSrc = src, name, thumbnailAlt = "", showPreviewLabel = false, className, fit = "cover" }: {
   src: string;
+  previewSrc?: string;
+  thumbnailAlt?: string;
+  showPreviewLabel?: boolean;
   name: string;
   className: string;
   fit?: "cover" | "contain";
@@ -25,14 +28,25 @@ export function SaleProductImage({ src, name, className, fit = "cover" }: {
         aria-haspopup="dialog"
         title="Ampliar imagen"
         onClick={() => setOpen(true)}
-        className={`block cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand ${className}`}
+        className={`relative block cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand ${className}`}
       >
-        <img src={src} alt="" loading="lazy" className={`size-full ${fit === "contain" ? "object-contain" : "object-cover"}`} />
+        <img src={src} alt={thumbnailAlt} loading="lazy" className={`size-full ${fit === "contain" ? "object-contain" : "object-cover"}`} />
+        {showPreviewLabel ? (
+          <span aria-hidden="true" className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-bold text-white">
+            Ampliar
+          </span>
+        ) : null}
       </button>
       {open ? createPortal(
         <dialog
           ref={dialogRef}
           aria-label={`Imagen de ${name}`}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+          }}
           onCancel={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -58,7 +72,7 @@ export function SaleProductImage({ src, name, className, fit = "cover" }: {
                 </svg>
               </button>
             </header>
-            <img src={src} alt={name} className="max-h-[min(75dvh,calc(100dvh-6rem))] max-w-[min(48rem,calc(100vw-3.5rem))] self-center rounded-lg object-contain" />
+            <img src={previewSrc} alt={name} className="max-h-[min(75dvh,calc(100dvh-6rem))] max-w-[min(48rem,calc(100vw-3.5rem))] self-center rounded-lg object-contain" />
           </div>
         </dialog>,
         document.body,

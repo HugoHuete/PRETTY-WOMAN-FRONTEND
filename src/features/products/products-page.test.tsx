@@ -131,7 +131,7 @@ describe("ProductsPage", () => {
   it("conserva el foco del orden durante la carga", async () => {
     let resolveSorted: (response: Response) => void = () => {};
     auth.request.mockImplementation((path: string) => {
-      if (path.includes("codeDescending=true")) return new Promise<Response>((resolve) => { resolveSorted = resolve; });
+      if (path.includes("codeDescending=false")) return new Promise<Response>((resolve) => { resolveSorted = resolve; });
       if (path.startsWith("/api/v1/products?")) return jsonResponse(paginated());
       if (["/api/v1/categories", "/api/v1/sizes", "/api/v1/subcategories"].includes(path)) return jsonResponse([]);
       throw new Error("Unexpected request: " + path);
@@ -140,9 +140,9 @@ describe("ProductsPage", () => {
     const user = userEvent.setup();
     const order = await screen.findByRole("button", { name: "Ordenar código" });
     await user.click(order);
-    within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: mayor a menor" }).focus();
+    within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: menor a mayor" }).focus();
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true"));
+    await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=false"));
     expect(order).toHaveFocus();
     resolveSorted(await jsonResponse(paginated()));
     await waitFor(() => expect(order).toHaveFocus());
@@ -156,12 +156,13 @@ describe("ProductsPage", () => {
     });
     renderProducts();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Ordenar código" }));
-    await user.click(within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: mayor a menor" }));
-    await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true"));
-    await user.click(await screen.findByRole("button", { name: "Ordenar código" }));
+    const order = await screen.findByRole("button", { name: "Ordenar código" });
+    expect(order).toHaveTextContent("Código: mayor a menor");
+    expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true");
+    await user.click(order);
     await user.click(within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: menor a mayor" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Ordenar código" })).toHaveTextContent("Código: menor a mayor"));
+    await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=false"));
+    expect(order).toHaveTextContent("Código: menor a mayor");
   });
 
   it("renders a product with presentation count and stock totals", async () => {
@@ -196,7 +197,7 @@ describe("ProductsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
     await screen.findByText("Vestido satinado");
     expect(screen.getByRole("button", { name: "Disponibilidad" })).toHaveTextContent("Disponible");
-    expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1");
+    expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true");
   });
 
   it("keeps the unfiltered availability option after choosing Todos", async () => {
@@ -218,7 +219,7 @@ describe("ProductsPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Disponibilidad" })).toHaveTextContent("Todos");
     });
-    expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40");
+    expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&codeDescending=true");
   });
 
   it("shows movement dates as calendar dates", async () => {
@@ -542,7 +543,7 @@ describe("ProductsPage", () => {
 
     expect(auth.request.mock.calls.filter(([path]) => String(path).includes("&code=")).length).toBe(0);
     await waitFor(() => {
-      expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&code=1042");
+      expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&code=1042&codeDescending=true");
     }, { timeout: 1200 });
   });
 
@@ -667,7 +668,7 @@ describe("ProductsPage", () => {
 
     await waitFor(() => {
       expect(auth.request).toHaveBeenCalledWith(
-        "/api/v1/products?page=1&pageSize=40&availability=2",
+        "/api/v1/products?page=1&pageSize=40&availability=2&codeDescending=true",
       );
     });
   });
@@ -892,6 +893,13 @@ describe("ProductsPage", () => {
     expect(within(dialog).getByRole("table", { name: "Variantes de Coral" })).toBeVisible();
     const imageListRequests = auth.request.mock.calls.filter(([path]) => path === "/api/v1/products/42/images?productPresentationId=7");
     expect(imageListRequests).toHaveLength(1);
+    await user.click(within(dialog).getByRole("button", { name: "Gestionar imágenes" }));
+    const gallery = screen.getByRole("dialog", { name: "Gestionar imágenes de Vestido satinado" });
+    expect(dialog).not.toBeInTheDocument();
+    expect(within(gallery).getByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
+    expect(within(gallery).queryByRole("region", { name: "Imágenes generales del producto" })).not.toBeInTheDocument();
+    await user.click(within(gallery).getByRole("button", { name: "Cerrar gestión de imágenes" }));
+    expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
   });
 
   it("actualiza la miniatura de la presentación cuando cambia la principal", async () => {
@@ -923,5 +931,13 @@ describe("ProductsPage", () => {
         presentationSecondaryImage().thumbnailUrl,
       );
     });
+
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    await user.click(screen.getByRole("button", { name: /Ampliar imagen de Vestido satinado/ }));
+    const preview = screen.getByRole("dialog", { name: /Imagen de Vestido satinado/ });
+    expect(within(preview).getByRole("img")).toHaveAttribute("src", presentationSecondaryImage().webUrl);
+    await user.click(within(preview).getByRole("button", { name: "Cerrar imagen" }));
+    expect(preview).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 
+import { ZoomableImage } from "../../shared/ui/zoomable-image";
 import { ConfirmDialog } from "../../shared/ui/confirm-dialog";
 import {
   deleteProductImage,
@@ -198,12 +199,12 @@ export function ProductPresentationImages({
     <>
       <section
         aria-labelledby={headingId}
-        className="mt-4 rounded-lg border border-pw-line bg-white p-4"
+        className="rounded-xl border border-pw-line bg-white p-3 sm:p-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 min-[380px]:flex-row min-[380px]:items-center min-[380px]:justify-between">
           <div>
             <h3
-              className="text-sm font-extrabold text-pw-ink"
+              className="text-base font-extrabold text-pw-ink"
               id={headingId}
             >
               {isGeneral ? "Imágenes generales del producto" : "Imágenes de " + presentationName}
@@ -212,7 +213,7 @@ export function ProductPresentationImages({
               JPEG, PNG o WebP · máximo 4 MB por archivo
             </p>
           </div>
-          <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-pw-brand-deep px-3 text-xs font-extrabold text-white hover:bg-pw-brand focus-within:outline-3 focus-within:outline-pw-brand-deep focus-within:outline-offset-2">
+          <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center self-start rounded-lg min-[380px]:self-auto bg-pw-brand-deep px-3 text-xs font-extrabold text-white hover:bg-pw-brand focus-within:outline-3 focus-within:outline-pw-brand-deep focus-within:outline-offset-2">
             {isUploading ? "Subiendo…" : "Agregar imágenes"}
             <input
               aria-label={"Agregar imágenes a " + presentationName}
@@ -253,30 +254,33 @@ export function ProductPresentationImages({
           </p>
         ) : null}
         {!isLoading && images.length > 0 ? (
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
             {images.map((image, index) => {
               const imageLabel = image.isPrimary
                 ? presentationName + " — imagen principal"
                 : presentationName + " — imagen " + (index + 1);
               return (
                 <figure
-                  className="overflow-hidden rounded-lg border border-pw-line bg-pw-canvas/35"
+                  className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-pw-line bg-white"
                   key={image.id}
                 >
-                  <img
-                    alt={imageLabel}
-                    className="aspect-square w-full object-cover"
+                  <ZoomableImage
+                    name={imageLabel}
+                    thumbnailAlt={imageLabel}
+                    className="aspect-[4/5] w-full bg-pw-canvas focus-visible:-outline-offset-2"
                     src={image.thumbnailUrl}
+                    previewSrc={image.webUrl || image.thumbnailUrl}
+                    showPreviewLabel
                   />
-                  <figcaption className="space-y-2 p-2">
+                  <figcaption className="flex flex-1 flex-col gap-1 p-1.5 sm:p-2">
                     {image.isPrimary ? (
-                      <span className="inline-flex rounded-full bg-pw-brand-soft px-2 py-1 text-[0.6875rem] font-extrabold text-pw-brand-deep">
-                        Principal
-                      </span>
+                      <div className="flex min-h-11 items-center justify-center">
+                        <span className="rounded-full bg-pw-brand-soft px-2.5 py-1 text-xs font-extrabold text-pw-brand-deep">Principal</span>
+                      </div>
                     ) : (
                       <button
                         aria-label={"Marcar como principal: " + imageLabel}
-                        className="min-h-9 w-full rounded-lg border border-pw-line px-2 text-[0.6875rem] font-extrabold text-pw-ink hover:bg-white focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
+                        className="min-h-11 w-full rounded-lg bg-pw-canvas px-1.5 py-1 text-xs font-bold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
                         disabled={pendingPrimaryId !== null || isDeleting}
                         type="button"
                         onClick={() => void handleSetPrimary(image)}
@@ -288,7 +292,7 @@ export function ProductPresentationImages({
                     )}
                     <button
                       aria-label={"Eliminar " + imageLabel}
-                      className="min-h-9 w-full rounded-lg border border-red-200 px-2 text-[0.6875rem] font-extrabold text-red-700 hover:bg-red-50 focus-visible:outline-3 focus-visible:outline-red-700 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
+                      className="mt-auto min-h-11 w-full rounded-lg px-2 text-xs font-bold text-red-700 hover:bg-red-50 focus-visible:outline-3 focus-visible:outline-red-700 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
                       disabled={pendingPrimaryId !== null || isDeleting}
                       type="button"
                       onClick={() => {

@@ -1,4 +1,4 @@
-import { SaleProductImage } from "./sale-product-image";
+import { ZoomableImage } from "../../shared/ui/zoomable-image";
 import { useState } from "react";
 import type { SaleDraftLine, SaleManualDiscountType } from "./sale-product-types";
 import { discountSourceIds } from "./sales-types";
@@ -150,7 +150,7 @@ export function SaleProductLines({
                 <th scope="row" className="max-w-64 px-4 py-4 font-semibold text-pw-ink">
                   <div className="flex items-start gap-3">
                     {line.imageUrl ? (
-                      <SaleProductImage src={line.imageUrl} name={`Código ${line.productCode} · ${line.presentationName}`} className="h-16 w-12 shrink-0 rounded-lg" />
+                      <ZoomableImage src={line.imageUrl} name={`Código ${line.productCode} · ${line.presentationName}`} className="h-16 w-12 shrink-0 rounded-lg" />
                     ) : (
                       <div role="img" aria-label="Sin imagen" className="grid h-16 w-12 shrink-0 place-items-center rounded-lg bg-pw-canvas px-1 text-center text-[10px] font-medium text-pw-muted">Sin imagen</div>
                     )}
@@ -202,7 +202,7 @@ export function SaleProductLines({
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 {line.imageUrl ? (
-                  <SaleProductImage src={line.imageUrl} name={`Código ${line.productCode} · ${line.presentationName}`} className="h-14 w-11 shrink-0 rounded-lg" />
+                  <ZoomableImage src={line.imageUrl} name={`Código ${line.productCode} · ${line.presentationName}`} className="h-14 w-11 shrink-0 rounded-lg" />
                 ) : (
                   <div role="img" aria-label="Sin imagen" className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-pw-canvas px-1 text-center text-[10px] font-medium text-pw-muted">Sin imagen</div>
                 )}

@@ -1,4 +1,4 @@
-import { SaleProductImage } from "./sale-product-image";
+import { ZoomableImage } from "../../shared/ui/zoomable-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../auth/auth-provider";
@@ -170,7 +170,7 @@ export function SaleProductPicker({
                   {Array.from(groups, ([key, [first]]) => (
                     <div key={key} className={`flex max-w-52 shrink-0 items-stretch gap-1 rounded-lg border p-1.5 ${selectedPresentation === key ? "border-pw-brand-deep bg-pw-brand-soft" : "border-pw-line"}`}>
                       {first.imageUrl ? (
-                        <SaleProductImage
+                        <ZoomableImage
                           src={first.imageUrl}
                           name={`Código ${first.product.code} · ${first.presentationName}`}
                           className="size-18 shrink-0 rounded-md bg-pw-canvas sm:size-22"
@@ -220,7 +220,7 @@ export function SaleProductPicker({
                         </header>
                         <div className={"border-t border-pw-line p-2.5 sm:px-4 " + (hasMultiplePresentations ? "" : "grid grid-cols-[4.5rem_minmax(0,1fr)] items-stretch gap-2 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-3")}>
                           {hasMultiplePresentations ? null : first.imageUrl ? (
-                            <SaleProductImage
+                            <ZoomableImage
                               src={first.imageUrl}
                               name={`Código ${first.product.code} · ${first.presentationName}`}
                               className="h-24 w-[4.5rem] self-center rounded-lg bg-pw-canvas sm:h-28 sm:w-[5.5rem]"
