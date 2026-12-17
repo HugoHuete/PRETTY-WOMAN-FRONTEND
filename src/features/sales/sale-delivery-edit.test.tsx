@@ -76,6 +76,18 @@ describe("edición del envío de una venta", () => {
     await waitFor(() => expect(onEdit).toHaveBeenCalledWith(4, { clientId: 8, deliveryAddress: "Dirección de Bea" }));
   });
 
+  it("guarda una nueva fecha de envío sin editar los otros datos", async () => {
+    const onEdit = renderDelivery(1);
+    fireEvent.click(screen.getByRole("button", { name: "Editar envío" }));
+    const editor = within(screen.getByRole("dialog", { name: "Editar envío" }));
+    const date = editor.getByLabelText("Fecha del envío");
+    fireEvent.change(date, { target: { value: "18/12/2026" } });
+    fireEvent.blur(date);
+    fireEvent.click(editor.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith(4, { deliveryDate: "2026-12-18" }));
+  });
+
   it("permite a un vendedor cambiar agencia y municipio de un envío pendiente", async () => {
     const onEdit = renderDelivery(1);
     fireEvent.click(screen.getByRole("button", { name: "Editar envío" }));

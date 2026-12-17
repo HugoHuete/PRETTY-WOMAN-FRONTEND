@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { LoadingButton } from "../../shared/ui/loading-button";
 import { SaleProductImage } from "./sale-product-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProductDTO, ProductVariantDTO } from "../products/product-types";
@@ -8,11 +10,11 @@ import type { SaleDraftLine, SaleManualDiscountType, SaleVariantOption } from ".
 import { SaleProductPicker } from "./sale-product-picker";
 import { SaleDiscountButton } from "./sale-discount-button";
 import { SaleDiscountDialog } from "./sale-discount-dialog";
-import { type SaleDetail, type SaleProductLine, type ReplaceSaleProductsPayload, discountSourceIds } from "./sales-types";
+import { type SaleDetail, type SaleProductLine, type ReplaceSaleProductsPayload, canAddSaleSelection, discountSourceIds } from "./sales-types";
 
 const money = new Intl.NumberFormat("es-NI", { style: "currency", currency: "NIO" });
 type ProductChoice = { product: ProductDTO; presentationId: number; presentationName: string; image: string | null; variant: ProductVariantDTO };
-type DraftLine = { saleProductId?: number; productId: string; quantity: string; discountAmount: string; discountSourceId: number; discountCampaignId?: number; manualDiscountType?: SaleManualDiscountType; manualDiscountValue?: number };
+type DraftLine = { saleProductId?: number; forSelection?: boolean; productId: string; quantity: string; discountAmount: string; discountSourceId: number; discountCampaignId?: number; manualDiscountType?: SaleManualDiscountType; manualDiscountValue?: number };
 function choicesFrom(products: ProductDTO[]): ProductChoice[] {
   return products.flatMap((product) => product.presentations.flatMap((presentation) => presentation.sizes.map((variant) => ({ product, presentationId: presentation.id, presentationName: presentation.name?.trim() || "Presentación", image: presentation.primaryImageUrl || product.primaryImageUrl, variant }))));
 }
@@ -48,8 +50,10 @@ function discountDraftLine(line: DraftLine, choice: ProductChoice, choices: Prod
 }
 function ProductThumb({ choice }: { choice?: ProductChoice }) { return choice?.image ? <SaleProductImage src={choice.image} name={`Código ${choice.product.code} · ${choice.presentationName}`} className="h-14 w-12 shrink-0 rounded-lg bg-pw-brand-soft" /> : <span aria-hidden="true" className="grid h-14 w-12 shrink-0 place-items-center rounded-lg bg-pw-brand-soft text-sm font-bold text-pw-brand-deep">{choice ? choice.product.code : "—"}</span>; }
 
-export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
+export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave, onMoveToSelection, mutationError }: {
   sale: SaleDetail; products: ProductDTO[]; isAdmin: boolean; busy: boolean; onSave: (payload: ReplaceSaleProductsPayload) => Promise<boolean>;
+  onMoveToSelection: (lineId: number, quantity: number, expectedQuantity: number) => Promise<boolean>;
+  mutationError: string | null;
 }) {
   const { request, session } = useAuth();
   const [draftLines, setDraftLines] = useState<DraftLine[]>(() => draftLinesFromSale(sale));
@@ -59,6 +63,7 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
   const requestedProductCodes = useRef(new Set<number>());
   const loadingProductCodes = useRef(false);
   const [error, setError] = useState("");
+  const [selectionLine, setSelectionLine] = useState<{ line: SaleProductLine; name: string } | null>(null);
   const choices = useMemo(() => {
     const allChoices = [...choicesFrom(products), ...choicesFrom(siblingProducts), ...additionalChoices];
     return Array.from(new Map(allChoices.map((choice) => [choice.variant.id, choice])).values());
@@ -66,6 +71,7 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
   const canEdit = (isAdmin || session?.user.roles.includes("Employee")) && [1, 2, 3].includes(sale.saleStatusId);
   const savedLines = useMemo(() => draftLinesFromSale(sale), [sale.productVariants]);
   const dirty = JSON.stringify(draftLines) !== JSON.stringify(savedLines);
+  const canMoveToSelection = canEdit && canAddSaleSelection(sale);
 
   const loadSiblingVariants = () => {
     if (loadingProductCodes.current) return;
@@ -159,7 +165,9 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
       const price = originalLine && originalLine.productId === Number(line.productId)
         ? originalLine.originalUnitPrice
         : choice?.variant.salePrice ?? 0;
-      return !choice || !Number.isInteger(quantity) || quantity < 1 || discountAmount < 0 || discountAmount > price
+      if (!choice || !Number.isInteger(quantity) || quantity < 1) return true;
+      if (line.forSelection) return !canMoveToSelection;
+      return discountAmount < 0 || discountAmount > price
         || (discountAmount === 0 && line.discountSourceId !== discountSourceIds.none)
         || (discountAmount > 0 && line.discountSourceId === discountSourceIds.none)
         || (line.discountSourceId === discountSourceIds.campaign && !line.discountCampaignId);
@@ -168,7 +176,18 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
       setError("Revisa la variante, la cantidad y el tipo de descuento de cada prenda.");
       return;
     }
-    const productVariants = draftLines.map((line) => ({
+    const selectionQuantities = new Map<number, number>();
+    for (const line of draftLines.filter((item) => item.forSelection)) {
+      const productId = Number(line.productId);
+      selectionQuantities.set(productId, (selectionQuantities.get(productId) ?? 0) + Number(line.quantity));
+    }
+    for (const hold of sale.selectionHolds ?? []) {
+      const quantity = selectionQuantities.get(hold.productId);
+      if (quantity !== undefined && hold.productHoldStatusId === 1)
+        selectionQuantities.set(hold.productId, quantity + hold.quantity);
+    }
+    const selectionTargets = Array.from(selectionQuantities, ([productId, quantity]) => ({ productId, quantity }));
+    const productVariants = draftLines.filter((line) => !line.forSelection).map((line) => ({
       ...(line.saleProductId && Number(line.productId) === sale.productVariants.find((item) => item.id === line.saleProductId)?.productId
         ? { saleProductId: line.saleProductId }
         : {}),
@@ -179,10 +198,11 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
       ...(line.discountCampaignId ? { discountCampaignId: line.discountCampaignId } : {}),
     }));
     setError("");
-    await onSave({ productVariants });
+    await onSave({ productVariants, ...(selectionTargets.length ? { selectionTargets, selectionVersion: sale.selectionVersion } : {}) });
   };
 
   const totals = draftLines.reduce((result, line) => {
+    if (line.forSelection) return result;
     const choice = choices.find((item) => String(item.variant.id) === line.productId);
     const originalLine = line.saleProductId ? sale.productVariants.find((item) => item.id === line.saleProductId) : undefined;
     const price = originalLine && originalLine.productId === Number(line.productId)
@@ -224,7 +244,13 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
       const total = Math.max(0, price - (Number(line.discountAmount) || 0)) * (Number(line.quantity) || 0);
       const discountButtonLine = choice ? discountDraftLine(line, choice, choices, price, maxQuantityForLine(index, line.productId)) : null;
       return <li key={line.saleProductId ?? "new-" + index} className="grid w-full grid-cols-2 items-end gap-x-3 gap-y-3 @min-[36rem]:grid-cols-5 py-3 @min-[47rem]:grid-cols-[minmax(8rem,1fr)_4.75rem_2.5rem_4rem_5.5rem_7rem_5.5rem_2rem] @min-[47rem]:items-center @min-[47rem]:gap-x-3">
-        <div className="flex min-w-0 items-center gap-2 @min-[36rem]:col-span-4 @min-[47rem]:col-span-1 @min-[47rem]:col-start-1 @min-[47rem]:row-start-1 @min-[47rem]:gap-3"><ProductThumb choice={choice} /><div className="min-w-0"><strong className="block truncate text-sm font-extrabold text-pw-ink">{choice?.presentationName ?? "Presentación"}</strong><span className="block truncate text-xs text-pw-muted">{choice ? "Código " + choice.product.code + " · " + (choice.product.subcategoryName || choice.product.categoryName || choice.product.name || "Sin subcategoría") : "Producto #" + line.productId}</span></div></div>
+        <div className="flex min-w-0 items-center gap-2 @min-[36rem]:col-span-4 @min-[47rem]:col-span-1 @min-[47rem]:col-start-1 @min-[47rem]:row-start-1 @min-[47rem]:gap-3"><ProductThumb choice={choice} /><div className="min-w-0"><strong className="block truncate text-sm font-extrabold text-pw-ink">{choice?.presentationName ?? "Presentación"}</strong><span className="block truncate text-xs text-pw-muted">{choice ? "Código " + choice.product.code + " · " + (choice.product.subcategoryName || choice.product.categoryName || choice.product.name || "Sin subcategoría") : "Producto #" + line.productId}</span>{canMoveToSelection && originalLine ? <button type="button" disabled={busy || dirty} onClick={() => setSelectionLine({ line: originalLine, name: choice ? `${choice.product.code} · ${choice.presentationName} · ${choice.variant.sizeName || "Única"}` : `Producto #${originalLine.productId}` })} className="mt-1 min-h-8 text-left text-xs font-bold text-pw-brand-deep underline-offset-2 hover:underline disabled:opacity-50">Pasar a selección</button> : null}
+          {canMoveToSelection && !line.saleProductId ? <button type="button" aria-pressed={Boolean(line.forSelection)} disabled={busy}
+            onClick={() => updateLine(index, { forSelection: !line.forSelection })}
+            className={`mt-1 min-h-8 rounded-md px-2 text-xs font-bold text-pw-brand-deep ${line.forSelection ? "bg-pw-brand-soft" : "border border-pw-line hover:bg-pw-canvas"}`}>
+            Para selección
+          </button> : null}
+        </div></div>
         <button type="button" disabled={busy} onClick={() => { setDraftLines((current) => current.filter((_item, row) => row !== index)); setError(""); }} aria-label={"Eliminar prenda " + (index + 1)} title="Eliminar prenda" className="grid h-9 w-8 place-items-center justify-self-end self-center @min-[47rem]:col-start-8 @min-[47rem]:row-start-1 @min-[47rem]:justify-self-center rounded-lg text-red-600 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:opacity-50"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" /></svg></button>
         <label onFocusCapture={loadSiblingVariants} className="min-w-0 text-xs font-bold text-pw-muted @min-[47rem]:text-center"><span className="mb-1 block text-[0.65rem] text-pw-muted @min-[47rem]:hidden">Talla</span><SelectControl id={"sale-detail-size-" + index} aria-label={"Talla de prenda " + (index + 1)} value={line.productId} options={sizeOptions.map((item) => ({ value: String(item.variant.id), label: item.variant.sizeName || "Única" }))} onChange={(event) => changeVariant(index, event.target.value)} /></label>
         <span className="hidden text-center text-sm tabular-nums text-pw-muted @min-[47rem]:block">{maxQuantityForLine(index, line.productId)}</span>
@@ -236,11 +262,11 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
         </div>
         <div className="min-w-0">
           <span className="mb-1 block text-[0.65rem] font-bold text-pw-muted @min-[47rem]:hidden">Descuento c/u</span>
-          {discountButtonLine ? <SaleDiscountButton line={discountButtonLine} compact onClick={() => setDiscountLineIndex(index)} /> : <span className="text-xs text-pw-muted">—</span>}
+          {line.forSelection ? <span className="text-xs text-pw-muted">—</span> : discountButtonLine ? <SaleDiscountButton line={discountButtonLine} compact onClick={() => setDiscountLineIndex(index)} /> : <span className="text-xs text-pw-muted">—</span>}
         </div>
         <div className="col-span-2 min-w-0 text-right @min-[36rem]:col-span-1">
           <span className="mb-1 block text-[0.65rem] font-bold text-pw-muted @min-[47rem]:hidden">Total</span>
-          <strong className="wrap-anywhere text-sm font-extrabold tabular-nums">{money.format(total)}</strong>
+          <strong className="wrap-anywhere text-sm font-extrabold tabular-nums">{line.forSelection ? "—" : money.format(total)}</strong>
         </div>
       </li>;
     })}</ul> : canEdit ? null : <ul className="divide-y divide-pw-line">{sale.productVariants.map((line: SaleProductLine) => {
@@ -262,6 +288,17 @@ export function SaleDetailProducts({ sale, products, isAdmin, busy, onSave }: {
       <dt className={"text-pw-muted " + (canEdit ? "@min-[47rem]:col-span-6 @min-[47rem]:col-start-1 @min-[47rem]:text-right" : "")}>Descuento</dt><dd className={"font-bold tabular-nums " + (canEdit ? "text-right @min-[47rem]:col-start-7" : "text-right")}>− {money.format(canEdit ? totals.discount : sale.totalDiscount)}</dd>
       <dt className={"border-t border-pw-line pt-2 font-extrabold " + (canEdit ? "@min-[47rem]:col-span-6 @min-[47rem]:col-start-1 @min-[47rem]:text-right" : "")}>Total prendas</dt><dd className={"border-t border-pw-line pt-2 font-extrabold tabular-nums " + (canEdit ? "text-right @min-[47rem]:col-start-7" : "text-right")}>{money.format(canEdit ? totals.total : sale.total)}</dd>
     </dl>
+    {selectionLine ? <MoveToSelectionDialog
+      line={selectionLine.line}
+      name={selectionLine.name}
+      busy={busy}
+      error={mutationError}
+      onClose={() => setSelectionLine(null)}
+      onConfirm={async (quantity) => {
+        if (await onMoveToSelection(selectionLine.line.id, quantity, selectionLine.line.quantity))
+          setSelectionLine(null);
+      }}
+    /> : null}
     <SaleDiscountDialog line={discountDialogLine} onClose={() => setDiscountLineIndex(null)} onApply={(_productVariantId, discountAmount, type, value) => {
       if (discountLineIndex === null) return;
       const selectedLine = draftLines[discountLineIndex];
@@ -301,4 +338,47 @@ function draftLinesFromSale(sale: SaleDetail): DraftLine[] {
     discountSourceId: line.discountSourceId,
     discountCampaignId: line.discountCampaignId ?? undefined,
   }));
+}
+
+function MoveToSelectionDialog({ line, name, busy, error, onClose, onConfirm }: {
+  line: SaleProductLine;
+  name: string;
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: (quantity: number) => Promise<void>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [quantity, setQuantity] = useState("1");
+  const [attempted, setAttempted] = useState(false);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return createPortal(<dialog ref={dialog} aria-labelledby="move-to-selection-title"
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+    className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-pw-line bg-white p-5 text-pw-ink shadow-xl backdrop:bg-black/50">
+    <form className="space-y-4" onSubmit={async (event) => {
+      event.preventDefault();
+      const count = Number(quantity);
+      if (busy || !Number.isInteger(count) || count < 1 || count > line.quantity) return;
+      setAttempted(true);
+      await onConfirm(count);
+    }}>
+      <h2 id="move-to-selection-title" className="text-lg font-extrabold">Pasar a selección</h2>
+      <p className="text-sm font-bold">{name}</p>
+      <p className="text-sm text-pw-muted">Las unidades elegidas quedarán en selección y se descontarán del total de la venta.</p>
+      <label className="grid gap-1 text-sm font-bold">Cantidad para selección
+        <input type="number" min="1" max={line.quantity} step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)}
+          disabled={busy} className="min-h-11 rounded-lg border border-pw-line px-3" />
+      </label>
+      {attempted && error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={busy} onClick={onClose} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold">Cancelar</button>
+        <LoadingButton type="submit" isLoading={busy} className="min-h-10 text-sm">Pasar a selección</LoadingButton>
+      </div>
+    </form>
+  </dialog>, document.body);
 }

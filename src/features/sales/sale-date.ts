@@ -8,3 +8,8 @@ export function saleDateForApi(value: string, now = new Date()) {
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
   return value === todayInManagua(now) ? now.toISOString() : date.toISOString();
 }
+
+export function formatDeliveryDate(deliveryDate: string | undefined, createdAt: string) {
+  const date = deliveryDate ?? todayInManagua(new Date(createdAt));
+  return date.split("-").reverse().join("/");
+}

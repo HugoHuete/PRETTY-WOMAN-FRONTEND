@@ -37,7 +37,7 @@ export function DateFilter({ id, value, onChange, resetKey = 0, required = false
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); } };
     const onOutside = (event: MouseEvent) => { if (!popup.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false); };
     const onScroll = (event: Event) => { if (!popup.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener('keydown', onKey); document.addEventListener('mousedown', onOutside); window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll);
@@ -92,7 +92,7 @@ export function DateFilter({ id, value, onChange, resetKey = 0, required = false
       </div>
       <div className="mt-3 grid grid-cols-7 text-center text-xs font-bold text-pw-muted">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((day, index) => <span key={index} className="py-2">{day}</span>)}</div>
       <div className="grid grid-cols-7 gap-y-1">{Array.from({ length: firstDay }, (_, index) => <span key={`empty-${index}`} />)}{Array.from({ length: days }, (_, index) => { const day = index + 1; const date = calendarDate(year, monthIndex, day); const iso = `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`; return <button type="button" key={day} aria-label={new Intl.DateTimeFormat('es-NI', { day: 'numeric', month: 'long', year: 'numeric' }).format(date)} aria-pressed={value === iso} onClick={() => selectDay(day)} className={`h-9 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-pw-brand-deep ${value === iso ? 'bg-pw-brand text-white' : 'hover:bg-pw-brand-soft'}`}>{day}</button>; })}</div>
-    </div>, document.body) : null}
+    </div>, input.current?.closest("dialog") ?? document.body) : null}
     {invalid ? <span id={`${id}-error`} className="text-xs font-medium text-red-700" role="alert">La fecha no se aplicó. Ingresa una fecha válida en formato día/mes/año.</span> : null}
   </span>;
 }

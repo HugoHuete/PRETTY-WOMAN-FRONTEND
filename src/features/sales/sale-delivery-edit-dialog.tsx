@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { DateFilter } from "../../shared/ui/date-filter";
+import { saleDateForApi, todayInManagua } from "./sale-date";
 import { LoadingButton } from "../../shared/ui/loading-button";
 import { SelectControl } from "../../shared/ui/select-control";
 import { useAuth } from "../auth/auth-provider";
@@ -27,6 +29,8 @@ export function SaleDeliveryEditDialog({ delivery, catalogs, busy, saveError, on
   const { request } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   const refreshedOriginalClientId = useRef<number | null>(null);
+  const savedDate = delivery.deliveryDate ?? todayInManagua(new Date(delivery.createdAt));
+  const [deliveryDate, setDeliveryDate] = useState(savedDate);
   const [code, setCode] = useState(delivery.code);
   const [addressDraft, setAddressDraft] = useState<string | null>(null);
   const [originalClientAddress, setOriginalClientAddress] = useState<string | null>();
@@ -87,12 +91,13 @@ export function SaleDeliveryEditDialog({ delivery, catalogs, busy, saveError, on
     (useRecipientAddress && recipientAddress !== null) ||
     (addressChoice === "none" && canLeaveWithoutAddress)
   );
-  const canSave = addressConfirmed && !waitingForAddress && !blocked && !clientDirty && Boolean(code.trim()) && shipping !== "" && Number(shipping) >= 0;
+  const canSave = Boolean(saleDateForApi(deliveryDate)) && addressConfirmed && !waitingForAddress && !blocked && !clientDirty && Boolean(code.trim()) && shipping !== "" && Number(shipping) >= 0;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
     if (!canSave) return;
     const payload: PatchSaleDeliveryPayload = {};
+    if (deliveryDate !== savedDate) payload.deliveryDate = deliveryDate;
     if (code.trim() !== delivery.code) payload.code = code.trim();
     if (confirmedAddress !== savedAddress) {
       payload.deliveryAddress = confirmedAddress;
@@ -124,6 +129,9 @@ export function SaleDeliveryEditDialog({ delivery, catalogs, busy, saveError, on
         <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-xs font-bold text-pw-muted">Código del envío
             <input required maxLength={40} value={code} onChange={(event) => setCode(event.target.value)} className="min-h-11 rounded-lg border border-pw-line px-3 text-sm" />
+          </label>
+          <label htmlFor="sale-edit-delivery-date" className="grid gap-1 text-xs font-bold text-pw-muted">Fecha del envío
+            <DateFilter id="sale-edit-delivery-date" value={deliveryDate} onChange={setDeliveryDate} required />
           </label>
           <label className="grid gap-1 text-xs font-bold text-pw-muted">Monto de envío (C$)
             <input required type="number" min="0" step="0.01" value={shipping} onChange={(event) => setShipping(event.target.value)} className="min-h-11 rounded-lg border border-pw-line px-3 text-sm" />

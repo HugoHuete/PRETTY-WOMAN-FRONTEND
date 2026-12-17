@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { DateFilter } from "../../shared/ui/date-filter";
+import { saleDateForApi } from "./sale-date";
 import { SelectControl } from "../../shared/ui/select-control";
 import { LoadingButton } from "../../shared/ui/loading-button";
 import { SaleClientFields } from "./sale-client-fields";
@@ -15,6 +17,7 @@ export function SaleDeliveryCreateDialog({
   clientSelection,
   fallbackClientName,
   initialDelivery,
+  defaultDeliveryDate,
   allowDeliveryAddress = !clientSelection,
   onRetryCatalogs,
   onClose,
@@ -30,6 +33,7 @@ export function SaleDeliveryCreateDialog({
   clientSelection?: { client: SaleClient | null; onSelect: (client: SaleClient | null) => void };
   allowDeliveryAddress?: boolean;
   initialDelivery?: CreateSaleDeliveryPayload;
+  defaultDeliveryDate: string;
   onRetryCatalogs: () => void;
   onClose: () => void;
   onSave: (payload: CreateSaleDeliveryPayload) => Promise<boolean>;
@@ -38,6 +42,8 @@ export function SaleDeliveryCreateDialog({
   const defaultMunicipalitySelected = useRef(Boolean(initialDelivery?.municipalityId));
   const [creatingClient, setCreatingClient] = useState(false);
   const [hasUnsavedClient, setHasUnsavedClient] = useState(false);
+  const [dateOverride, setDateOverride] = useState(initialDelivery?.deliveryDate);
+  const deliveryDate = dateOverride ?? defaultDeliveryDate;
   const [code, setCode] = useState(initialDelivery?.code ?? "");
   const [agencyId, setAgencyId] = useState(initialDelivery ? String(initialDelivery.deliveryAgencyId) : "");
   const [municipalityId, setMunicipalityId] = useState(initialDelivery ? String(initialDelivery.municipalityId) : "");
@@ -55,13 +61,14 @@ export function SaleDeliveryCreateDialog({
     defaultMunicipalitySelected.current = true;
   }, [municipalities]);
 
-  const canSubmit = !hasUnsavedClient && !loading && !error && agencies.length > 0 && municipalities.length > 0 && Number(agencyId) > 0 && Number(municipalityId) > 0 && code.trim().length > 0 && Number(shippingAmount) >= 0;
+  const canSubmit = Boolean(saleDateForApi(deliveryDate)) && !hasUnsavedClient && !loading && !error && agencies.length > 0 && municipalities.length > 0 && Number(agencyId) > 0 && Number(municipalityId) > 0 && code.trim().length > 0 && Number(shippingAmount) >= 0;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
     if (!canSubmit || creatingClient) return;
     const payload: CreateSaleDeliveryPayload = {
       code: code.trim(),
+      ...(deliveryDate !== defaultDeliveryDate ? { deliveryDate } : {}),
       deliveryAgencyId: Number(agencyId),
       municipalityId: Number(municipalityId),
       shippingChargedToClient: Number(shippingAmount),
@@ -86,6 +93,7 @@ export function SaleDeliveryCreateDialog({
         <h3 id="delivery-details-title" className="text-sm font-extrabold">Datos del envío</h3>
         <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-xs font-bold text-pw-muted">Código del envío<input required maxLength={40} value={code} onChange={(event) => setCode(event.target.value)} placeholder="Ej. ENV-0001" className="min-h-11 rounded-lg border border-pw-line px-3 text-sm text-pw-ink" /></label>
+        <label htmlFor="sale-create-delivery-date" className="grid gap-1 text-xs font-bold text-pw-muted">Fecha del envío<DateFilter id="sale-create-delivery-date" value={deliveryDate} onChange={setDateOverride} required /></label>
         <label className="grid gap-1 text-xs font-bold text-pw-muted">Costo de envío (C$)<input required type="number" min="0" step="0.01" value={shippingAmount} onChange={(event) => setShippingAmount(event.target.value)} className="min-h-11 rounded-lg border border-pw-line px-3 text-sm text-pw-ink" /></label>
         <label className="grid gap-1 text-xs font-bold text-pw-muted">Agencia<SelectControl id="sale-create-delivery-agency" aria-label="Agencia de envío" value={agencyId} options={[{ value: "", label: agencies.length ? "Seleccionar agencia" : "Sin agencias habilitadas" }, ...agencies.map((agency) => ({ value: String(agency.id), label: agency.name }))]} onChange={(event) => setAgencyId(event.target.value)} portal portalContainer={dialog} searchable searchPlaceholder="Buscar agencia…" disabled={loading || !!error || agencies.length === 0} required /></label>
         <label className="grid gap-1 text-xs font-bold text-pw-muted">Municipio<SelectControl id="sale-create-delivery-municipality" aria-label="Municipio de entrega" value={municipalityId} options={[{ value: "", label: municipalities.length ? "Seleccionar municipio" : "Sin municipios" }, ...municipalities.map((municipality) => ({ value: String(municipality.id), label: `${municipality.name} · ${municipality.departmentName}` }))]} onChange={(event) => setMunicipalityId(event.target.value)} portal portalContainer={dialog} searchable searchPlaceholder="Buscar municipio…" disabled={loading || !!error || municipalities.length === 0} required /></label>

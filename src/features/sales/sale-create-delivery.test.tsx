@@ -32,8 +32,12 @@ describe('crear venta con envío', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Canal de venta' }));
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Canal de venta' })).getByRole('option', { name: 'WhatsApp' }));
     fireEvent.click(screen.getByRole('button', { name: 'Prenda de prueba' }));
+    const saleDate = document.getElementById('sale-date')!;
+    fireEvent.change(saleDate, { target: { value: '17/12/2026' } });
+    fireEvent.blur(saleDate);
     fireEvent.click(screen.getByRole('button', { name: 'Agregar envío' }));
     const delivery = screen.getByRole('dialog', { name: 'Crear envío' });
+    expect(within(delivery).getByLabelText('Fecha del envío')).toHaveValue('17/12/2026');
     expect(within(delivery).getByText('Ana')).toBeVisible();
     fireEvent.click(within(delivery).getByRole('button', { name: 'Editar clienta' }));
     const editor = within(screen.getByRole('dialog', { name: 'Editar clienta' }));

@@ -209,6 +209,7 @@ export type SalePaymentMovement = {
 };
 
 export type SaleDelivery = {
+  deliveryDate?: string;
   id: number;
   createdAt: string;
   code: string;
@@ -232,6 +233,7 @@ export type SaleDelivery = {
 };
 
 export type SaleDetail = SaleRecord & {
+  selectionVersion?: string;
   userId: string;
   comments: string | null;
   municipalityId: number | null;
@@ -378,6 +380,8 @@ export type PatchSaleHeaderPayload = {
 };
 
 export type ReplaceSaleProductsPayload = {
+  selectionVersion?: string;
+  selectionTargets?: Array<{ productId: number; quantity: number }>;
   productVariants: Array<{
     saleProductId?: number;
     productId: number;
@@ -419,6 +423,7 @@ export type RefundSalePaymentMovementPayload = {
 };
 
 export type CreateSaleDeliveryPayload = {
+  deliveryDate?: string;
   code: string;
   municipalityId: number;
   deliveryAgencyId: number;
@@ -444,6 +449,7 @@ export type SaleDeliveryAgency = {
 };
 
 export type PatchSaleDeliveryPayload = {
+  deliveryDate?: string;
   clientId?: number | null;
   deliveryAddress?: string | null;
   deliveryAgencyId?: number;
@@ -481,3 +487,8 @@ export type SalePostSaleListItem = {
   clientName: string | null;
   createdAt: string;
 };
+
+export function canAddSaleSelection(sale: SaleDetail) {
+  return sale.saleChannelId !== 1 && [1, 2, 3].includes(sale.saleStatusId)
+    && sale.deliveries.every((delivery) => [1, 3, 5].includes(delivery.deliveryStatusId));
+}

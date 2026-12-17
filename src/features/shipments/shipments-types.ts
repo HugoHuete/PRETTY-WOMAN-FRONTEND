@@ -4,6 +4,7 @@ export type Shipment = {
   id: number;
   saleId: number;
   createdAt: string;
+  deliveryDate?: string;
   code: string;
   deliveryStatusId: number;
   deliveryStatusName: string | null;

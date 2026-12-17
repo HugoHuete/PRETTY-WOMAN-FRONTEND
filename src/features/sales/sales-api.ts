@@ -249,6 +249,9 @@ export function patchSaleHeader(request: AuthRequest, id: number, payload: Patch
 export function replaceSaleProducts(request: AuthRequest, id: number, payload: ReplaceSaleProductsPayload) {
   return sendSaleCommand(request, `/api/v1/sales/${id}/products`, "PUT", payload);
 }
+export function moveSaleProductToSelection(request: AuthRequest, saleId: number, saleProductId: number, quantity: number, expectedQuantity: number) {
+  return sendSaleCommand(request, `/api/v1/sales/${saleId}/products/${saleProductId}/move-to-selection`, "POST", { quantity, expectedQuantity });
+}
 export function addSalePayment(request: AuthRequest, id: number, payload: CreateSalePaymentMovementPayload) {
   return requestJson<number>(request, `/api/v1/sales/${id}/payment-movements`, {
     method: "POST",

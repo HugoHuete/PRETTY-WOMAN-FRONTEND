@@ -1,3 +1,5 @@
+import { canAddSaleSelection } from "./sales-types";
+import { formatDeliveryDate, todayInManagua } from "./sale-date";
 import { SaleProductImage } from "./sale-product-image";
 import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
 import { SaleCardAction } from "./sale-card-action";
@@ -15,7 +17,6 @@ import { SaleDeliveryCreateDialog } from "./sale-delivery-create-dialog";
 
 const money = new Intl.NumberFormat("es-NI", { style: "currency", currency: "NIO" });
 const statuses: Record<number, string> = { 1: "Pendiente", 2: "Completada", 3: "Cancelada", 4: "Despachada", 5: "Entrega fallida", 6: "Entregada · selección pendiente" };
-function date(value: string) { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }).format(parsed); }
 function paidAmount(amounts: number[]) { return Math.round((amounts.reduce((total, amount) => total + amount, 0) + Number.EPSILON) * 100) / 100; }
 function variantName(hold: SaleSelectionHold, products: ProductDTO[]) {
   for (const product of products) for (const presentation of product.presentations) for (const variant of presentation.sizes) if (variant.id === hold.productId) return { product, presentation, variant };
@@ -194,7 +195,7 @@ function DeliveryCard({ sale, delivery, isAdmin, busy, catalogs, saveError, onCl
     <header className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0 wrap-anywhere">
         <h3 className="font-extrabold">Envío {delivery.code}</h3>
-        <p className="mt-1 text-xs text-pw-muted">Creado {date(delivery.createdAt)}</p>
+        <p className="mt-1 text-xs text-pw-muted">Fecha del envío · {formatDeliveryDate(delivery.deliveryDate, delivery.createdAt)}</p>
         <span className="mt-2 inline-block rounded-full bg-pw-brand-soft px-2.5 py-1 text-xs font-bold text-pw-brand-deep">
           {delivery.deliveryStatusName ?? statuses[delivery.deliveryStatusId] ?? "Estado desconocido"}
         </span>
@@ -258,7 +259,7 @@ export function SaleDetailLogistics({ sale, client, isAdmin, busy, municipalitie
       {local ? <p className="rounded-xl bg-pw-canvas p-4 text-sm text-pw-muted">Esta venta se retira en la tienda y no requiere envío.</p> : orderedDeliveries.length ? <div className="space-y-3">{orderedDeliveries.map((delivery) => <DeliveryCard key={delivery.id} sale={sale} delivery={delivery} isAdmin={isAdmin} busy={busy} catalogs={{ agencies: deliveryAgencies, municipalities, loading: deliveryCatalogLoading, error: deliveryCatalogError, onRetry: onRetryDeliveryCatalogs }} saveError={deliverySaveError} onClientUpdated={(updated) => { if (updated.id === sale.clientId) onDeliveryClientSelected?.(updated); }} onAction={onDeliveryAction} onEdit={onEditDelivery} />)}</div> : <p className="rounded-xl border border-dashed border-pw-line py-7 text-center text-sm text-pw-muted">Todavía no se ha creado una entrega.</p>}
     </section>
     {confirmPickup ? createPortal(<dialog ref={pickupDialog} aria-labelledby="pickup-title" onCancel={(event) => { event.preventDefault(); if (!busy) setConfirmPickup(false); }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-pw-line bg-white p-5 text-pw-ink shadow-2xl backdrop:bg-black/50"><h2 id="pickup-title" className="text-lg font-extrabold">Confirmar retiro en tienda</h2><p className="mt-2 text-sm text-pw-muted">Confirma que se entregaron las prendas. La venta se marcará como completada.</p>{pickupAttemptFailed && pickupError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{pickupError}</p> : null}<div className="mt-5 flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setConfirmPickup(false)} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold">Volver</button><LoadingButton type="button" isLoading={busy} onClick={() => void onCompletePickup().then((success) => { if (success) setConfirmPickup(false); else setPickupAttemptFailed(true); })} className="min-h-10 text-sm">Confirmar retiro</LoadingButton></div></dialog>, document.body) : null}
-    {addingDelivery && canCreateDelivery ? <SaleDeliveryCreateDialog municipalities={municipalities} agencies={deliveryAgencies} loading={deliveryCatalogLoading} error={deliveryCatalogError} busy={busy} clientId={deliveryClient?.id ?? sale.clientId} fallbackClientName={client?.name ?? sale.clientName ?? undefined} clientSelection={{ client: deliveryClient, onSelect: selectDeliveryClient }} allowDeliveryAddress onRetryCatalogs={onRetryDeliveryCatalogs} onClose={() => setAddingDelivery(false)} onSave={onCreateDelivery} /> : null}
+    {addingDelivery && canCreateDelivery ? <SaleDeliveryCreateDialog defaultDeliveryDate={todayInManagua(new Date(sale.saleDate))} municipalities={municipalities} agencies={deliveryAgencies} loading={deliveryCatalogLoading} error={deliveryCatalogError} busy={busy} clientId={deliveryClient?.id ?? sale.clientId} fallbackClientName={client?.name ?? sale.clientName ?? undefined} clientSelection={{ client: deliveryClient, onSelect: selectDeliveryClient }} allowDeliveryAddress onRetryCatalogs={onRetryDeliveryCatalogs} onClose={() => setAddingDelivery(false)} onSave={onCreateDelivery} /> : null}
   </>;
 }
 
@@ -319,7 +320,7 @@ export function SaleDetailSelectionHolds({ sale, products, isAdmin, canAddSelect
 }) {
   const [addingHold, setAddingHold] = useState(false);
   const [pendingDecision, setPendingDecision] = useState<SelectionHoldDecision | null>(null);
-  const canAddHold = canAddSelectionHolds && sale.saleChannelId !== 1 && ![5, 6].includes(sale.saleStatusId) && sale.deliveries.every((delivery) => delivery.deliveryStatusId === 1);
+  const canAddHold = canAddSelectionHolds && canAddSaleSelection(sale);
   const canResolveHolds = isAdmin && ![5, 6].includes(sale.saleStatusId);
   const pendingChoice = pendingDecision ? variantName(pendingDecision.hold, products) : null;
   const itemName = pendingChoice ? `${pendingChoice.product.code} · ${pendingChoice.product.subcategoryName || pendingChoice.product.name}` : pendingDecision ? `Producto #${pendingDecision.hold.productId}` : "";
@@ -360,7 +361,7 @@ export function SaleDetailSelectionHolds({ sale, products, isAdmin, canAddSelect
       })}</ul>
       {!sale.selectionHolds.length ? <p className="rounded-xl border border-dashed border-pw-line py-6 text-center text-sm text-pw-muted">No hay prendas pendientes de selección.</p> : null}
     </section>
-    {canAddHold && addingHold ? <AddHoldDialog existingProductIds={sale.selectionHolds.map((hold) => hold.productId)} busy={busy} onClose={() => setAddingHold(false)} onSave={onAddHold} /> : null}
+    {canAddHold && addingHold ? <AddHoldDialog existingProductIds={sale.selectionHolds.filter((hold) => hold.productHoldStatusId === 1).map((hold) => hold.productId)} busy={busy} onClose={() => setAddingHold(false)} onSave={onAddHold} /> : null}
     {pendingDecision ? <SelectionHoldDecisionDialog pending={pendingDecision} itemName={itemName} itemDetails={itemDetails} busy={busy} onClose={() => setPendingDecision(null)} onConfirm={confirmDecision} /> : null}
   </>;
 }

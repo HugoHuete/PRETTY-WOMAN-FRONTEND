@@ -10,12 +10,14 @@ import { Pagination } from "../../shared/ui/pagination";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/screen-state";
 import { SelectControl } from "../../shared/ui/select-control";
 import { StatusBadge } from "../../shared/ui/status-badge";
-import { getSale, runSaleDeliveryAction } from "../sales/sales-api";
-import type { SaleDetail } from "../sales/sales-types";
+import { getSale, getSaleMunicipalities, runSaleDeliveryAction, updateSaleDelivery } from "../sales/sales-api";
+import type { PatchSaleDeliveryPayload, SaleDetail, SaleMunicipality } from "../sales/sales-types";
 import { buildShipmentSearchParams, defaultShipmentFilters, readShipmentFilters } from "./shipments-filter-state";
 import { getShipmentAgencies, getShipments } from "./shipments-api";
 import type { Shipment, ShipmentAction } from "./shipments-types";
 
+import { SaleDeliveryEditDialog } from "../sales/sale-delivery-edit-dialog";
+import { formatDeliveryDate } from "../sales/sale-date";
 import { ShipmentClientDialog } from "./shipment-client-dialog";
 
 const currency = new Intl.NumberFormat("es-NI", { style: "currency", currency: "NIO" });
@@ -42,13 +44,6 @@ const actionCopy: Record<ShipmentAction, { title: string; description: string; c
   fail: { title: "¿Registrar una entrega fallida?", description: "El envío dejará de estar en tránsito y sus prendas volverán a quedar reservadas.", confirmLabel: "Registrar falla", toast: "La entrega fue registrada como fallida." },
   cancel: { title: "¿Cancelar este envío?", description: "Solo se puede cancelar antes del despacho. Si hay pagos de envío, el backend validará que se hayan reembolsado.", confirmLabel: "Cancelar envío", toast: "El envío fue cancelado." },
 };
-
-function date(value: string) {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : new Intl.DateTimeFormat("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Managua" }).format(parsed);
-}
 
 function deliveryStatusName(shipment: Shipment) {
   return statusLabels[shipment.deliveryStatusId] ?? shipment.deliveryStatusName ?? "Estado desconocido";
@@ -96,6 +91,11 @@ export function ShipmentsPage() {
   const [saleDetailError, setSaleDetailError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [agencyLoading, setAgencyLoading] = useState(true);
+  const [agencyError, setAgencyError] = useState<string | null>(null);
+  const [municipalities, setMunicipalities] = useState<SaleMunicipality[] | null>(null);
+  const [municipalityError, setMunicipalityError] = useState<string | null>(null);
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   const [pendingAction, setPendingAction] = useState<ShipmentAction | null>(null);
@@ -158,12 +158,28 @@ export function ShipmentsPage() {
   useEffect(() => {
     let active = true;
     setAgencyLoading(true);
+    setAgencyError(null);
     void getShipmentAgencies(request)
       .then((items) => { if (active) setAgencies(items); })
-      .catch(() => { if (active) setAgencies([]); })
+      .catch(() => {
+        if (!active) return;
+        setAgencies([]);
+        setAgencyError("No se pudieron cargar las agencias.");
+      })
       .finally(() => { if (active) setAgencyLoading(false); });
     return () => { active = false; };
-  }, [request]);
+  }, [request, catalogRetry]);
+
+  useEffect(() => {
+    if (!editing) return;
+    let active = true;
+    setMunicipalities(null);
+    setMunicipalityError(null);
+    void getSaleMunicipalities(request)
+      .then((items) => { if (active) setMunicipalities(items); })
+      .catch(() => { if (active) setMunicipalityError("No se pudieron cargar los municipios."); });
+    return () => { active = false; };
+  }, [request, editing, catalogRetry]);
 
   const selected = result?.items.find((item) => item.id === selectedId) ?? result?.items[0] ?? null;
 
@@ -239,6 +255,25 @@ export function ShipmentsPage() {
     }
   };
 
+  const saveDelivery = async (payload: PatchSaleDeliveryPayload) => {
+    if (!selected || !selectedDelivery || actionBusy) return false;
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      await updateSaleDelivery(request, selected.saleId, selectedDelivery.id, payload);
+      if (payload.deliveryDate && filters.date && payload.deliveryDate !== filters.date)
+        update({ date: payload.deliveryDate });
+      setRetry((value) => value + 1);
+      showToast({ tone: "success", title: "Envío actualizado." });
+      return true;
+    } catch (caught: unknown) {
+      setActionError(caught instanceof Error ? caught.message : "No se pudo actualizar el envío.");
+      return false;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const searchControl = <label htmlFor="shipment-client-search" className="grid min-w-64 flex-[2] gap-1.5 text-xs font-extrabold text-pw-muted">
     Buscar clienta
     <input
@@ -305,7 +340,7 @@ export function ShipmentsPage() {
               </thead>
               <tbody className="divide-y divide-pw-line">
                 {result.items.map((shipment) => <tr key={shipment.id} className={shipment.id === selected?.id ? "bg-pw-brand-soft/60" : "hover:bg-pw-canvas/70"}>
-                  <td className="px-3 py-3"><button type="button" aria-pressed={shipment.id === selected?.id} onClick={() => setSelectedId(shipment.id)} className="rounded-sm text-left font-extrabold text-pw-brand-deep underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">{shipment.code}</button><small className="mt-1 block text-xs text-pw-muted">{date(shipment.createdAt)}</small></td>
+                  <td className="px-3 py-3"><button type="button" aria-pressed={shipment.id === selected?.id} onClick={() => setSelectedId(shipment.id)} className="rounded-sm text-left font-extrabold text-pw-brand-deep underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">{shipment.code}</button><small className="mt-1 block text-xs text-pw-muted">{formatDeliveryDate(shipment.deliveryDate, shipment.createdAt)}</small></td>
                   <td className="px-3 py-3"><Link to={`/sales/${shipment.saleId}`} className="font-bold text-pw-ink underline decoration-pw-brand/50 underline-offset-4 hover:decoration-pw-brand focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">Venta #{shipment.saleId}</Link></td>
                   <td className="px-3 py-3">{shipment.clientId ? (
                     <button type="button" aria-haspopup="dialog" onClick={() => setClientId(shipment.clientId)} className="min-h-10 text-left font-semibold text-pw-brand-deep underline decoration-pw-brand/50 underline-offset-4 hover:decoration-pw-brand focus-visible:outline-2 focus-visible:outline-pw-brand">
@@ -332,12 +367,13 @@ export function ShipmentsPage() {
             {(selected.clientInstagramUser || selected.clientMessengerUser) ? <p className="mt-2 text-sm text-pw-muted">{[selected.clientInstagramUser, selected.clientMessengerUser].filter(Boolean).join(" · ")}</p> : null}
           </section>
           <section className="border-t border-pw-line pt-4"><h3 className="font-extrabold">Destino</h3><p className="mt-1 text-sm font-bold">{selected.municipalityName || "Municipio no disponible"}</p><p className="mt-1 break-words text-sm text-pw-muted">{selected.deliveryAddress || "Usar dirección registrada en la clienta"}</p></section>
-          <dl className="grid grid-cols-2 gap-3 border-t border-pw-line pt-4 text-sm"><div><dt className="text-xs font-bold text-pw-muted">Agencia</dt><dd className="mt-1 font-bold">{selected.deliveryAgencyName || "—"}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Fecha</dt><dd className="mt-1 font-bold">{date(selected.createdAt)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Envío cobrado</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.shippingChargedToClient)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Saldo contra entrega</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.amountToCollect)}</dd></div></dl>
+          <dl className="grid grid-cols-2 gap-3 border-t border-pw-line pt-4 text-sm"><div><dt className="text-xs font-bold text-pw-muted">Agencia</dt><dd className="mt-1 font-bold">{selected.deliveryAgencyName || "—"}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Fecha</dt><dd className="mt-1 font-bold">{formatDeliveryDate(selected.deliveryDate, selected.createdAt)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Envío cobrado</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.shippingChargedToClient)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Saldo contra entrega</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.amountToCollect)}</dd></div></dl>
           {selected.comments ? <section className="border-t border-pw-line pt-4"><h3 className="font-extrabold">Nota del envío</h3><p className="mt-1 whitespace-pre-wrap text-sm text-pw-muted">{selected.comments}</p></section> : null}
           {saleDetailError ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="status">No se pudieron cargar los datos de pago para habilitar las acciones. {saleDetailError}</p> : null}
           {saleDetail && selected.deliveryStatusId === 1 && !canSend && !selectedDelivery?.deliveryAgencyCanCollectCashOnDelivery ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Para despachar, la venta y el costo del envío deben estar pagados.</p> : null}
           {selected.deliveryStatusId === 5 ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Para volver a intentar la entrega, crea un nuevo envío desde la venta.</p> : null}
           <div className="flex flex-wrap gap-2 border-t border-pw-line pt-4">
+            {selectedDelivery?.deliveryStatusId === 1 && saleDetail && [1, 2, 3].includes(saleDetail.saleStatusId) ? <button type="button" disabled={actionBusy} onClick={() => { setActionError(null); setEditing(true); }} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold hover:bg-pw-canvas disabled:opacity-60">Editar envío</button> : null}
             {selected.deliveryStatusId === 1 && canSend ? <button type="button" disabled={actionBusy} onClick={() => startAction("send")} className="min-h-10 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep disabled:opacity-60">Marcar despachada</button> : null}
             {isAdmin && selected.deliveryStatusId === 1 ? <button type="button" disabled={actionBusy} onClick={() => startAction("cancel")} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-60">Cancelar envío</button> : null}
             {selected.deliveryStatusId === 4 && !requiresCodReconciliation && canComplete ? <button type="button" disabled={actionBusy} onClick={() => startAction(hasOpenSelection ? "delivered-pending-selection" : "complete")} className="min-h-10 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep disabled:opacity-60">Confirmar entrega</button> : null}
@@ -351,6 +387,22 @@ export function ShipmentsPage() {
     </> : null}
 
     {clientId !== null ? <ShipmentClientDialog key={clientId} clientId={clientId} isAdmin={isAdmin} request={request} onClose={() => setClientId(null)} /> : null}
+
+    {editing && selectedDelivery ? <SaleDeliveryEditDialog
+      key={selectedDelivery.id}
+      delivery={selectedDelivery}
+      catalogs={{
+        agencies,
+        municipalities: municipalities ?? [],
+        loading: agencyLoading || (municipalities === null && !municipalityError),
+        error: agencyError ?? municipalityError,
+        onRetry: () => setCatalogRetry((value) => value + 1),
+      }}
+      busy={actionBusy}
+      saveError={actionError}
+      onClose={() => setEditing(false)}
+      onSave={saveDelivery}
+    /> : null}
 
     {pendingAction ? <ConfirmDialog
       open

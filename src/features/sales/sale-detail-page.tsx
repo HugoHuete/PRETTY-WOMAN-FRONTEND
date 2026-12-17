@@ -4,7 +4,7 @@ import { useAuth } from "../auth/auth-provider";
 import { usePageActions } from "../../shared/layout/page-actions-context";
 import { useToast } from "../../shared/ui/toast-context";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/ui/screen-state";
-import { ApiRequestError, cancelSale, completeStorePickup, addSalePayment, createSaleDelivery, refundSalePayment, updateSalePayment, getSale, getSaleDeliveryAgencies, getSaleMunicipalities, getSaleClient, getSalePaymentTerminals, getSaleProductCatalog, patchSaleHeader, replaceSaleProducts, runSaleDeliveryAction, resolveSaleSelectionHold, returnSaleSelectionHold, undoSaleSelectionHoldResolution, updateSaleDelivery, addSaleSelectionHolds } from "./sales-api";
+import { ApiRequestError, cancelSale, completeStorePickup, addSalePayment, createSaleDelivery, refundSalePayment, updateSalePayment, getSale, getSaleDeliveryAgencies, getSaleMunicipalities, getSaleClient, getSalePaymentTerminals, getSaleProductCatalog, patchSaleHeader, replaceSaleProducts, moveSaleProductToSelection, runSaleDeliveryAction, resolveSaleSelectionHold, returnSaleSelectionHold, undoSaleSelectionHoldResolution, updateSaleDelivery, addSaleSelectionHolds } from "./sales-api";
 import { SaleDetailClient } from "./sale-detail-client";
 import { SaleDetailOverview } from "./sale-detail-overview";
 import { SaleDetailProducts } from "./sale-detail-products";
@@ -166,6 +166,10 @@ export function SaleDetailPage() {
   const saveHeader = (payload: PatchSaleHeaderPayload) => runMutation(() => patchSaleHeader(request, id, payload), "Información de la venta actualizada.");
   const cancelCurrentSale = () => runMutation(() => cancelSale(request, id), "Venta cancelada.");
   const saveProducts = (payload: ReplaceSaleProductsPayload) => runMutation(() => replaceSaleProducts(request, id, payload), "Prendas de la venta actualizadas.");
+  const moveProductToSelection = (lineId: number, quantity: number, expectedQuantity: number) => runMutation(
+    () => moveSaleProductToSelection(request, id, lineId, quantity, expectedQuantity),
+    "Prenda pasada a selección.",
+  );
   const saveClient = async (selected: SaleClient | null) => {
     const saved = await saveHeader({ clientId: selected?.id ?? null });
     if (!saved) return false;
@@ -202,7 +206,7 @@ export function SaleDetailPage() {
         <div className="min-w-0 space-y-5">
           <SaleDetailOverview sale={sale} isAdmin={isAdmin} busy={busy} onSave={saveHeader} onCancelSale={cancelCurrentSale} cancelError={mutationError} />
           {mutationError ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{mutationError}</p> : null}
-          <SaleDetailProducts sale={sale} products={products} isAdmin={isAdmin} busy={busy} onSave={saveProducts} />
+          <SaleDetailProducts sale={sale} products={products} isAdmin={isAdmin} busy={busy} onSave={saveProducts} onMoveToSelection={moveProductToSelection} mutationError={mutationError} />
           <SaleDetailSelectionHolds sale={sale} products={products} isAdmin={isAdmin} canAddSelectionHolds={canAddSelectionHolds} busy={busy} onAddHold={addHold} onResolveHold={resolveHold} onReturnHold={returnHold} onUndoResolution={undoHoldResolution} />
           <SaleDetailPayments sale={sale} isAdmin={isAdmin} busy={busy} terminals={terminals} onAdd={addPayment} onUpdate={updatePayment} onRefund={refundPayment} />
           <div className="@container">
