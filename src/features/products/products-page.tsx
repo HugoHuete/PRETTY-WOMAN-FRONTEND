@@ -1,3 +1,4 @@
+import { NewCollectionEditor } from "./new-collection-editor";
 ﻿import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -83,6 +84,7 @@ export function ProductsPage() {
     });
   }
   return <div className="space-y-5">
+    <NewCollectionEditor request={request} />
     <FilterBar aria-label="Filtros de productos" onSubmit={(event) => event.preventDefault()}>
       <label className="grid min-w-48 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-code">Código o referencia<input aria-label="Código o referencia" id="product-code" type="search" inputMode="numeric" placeholder="Ej. 1042" value={code} onChange={(event) => setCode(event.target.value)} className="min-h-11 rounded-lg border border-pw-line bg-white px-3 text-sm text-pw-ink" /></label>
       <label className="grid min-w-44 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-category">Categoría<SelectControl aria-label="Categoría" id="product-category" searchable searchPlaceholder="Buscar categoría…" value={filters.categoryId} options={[{ value: "", label: "Todas" }, ...categories.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("categoryId")} /></label>
