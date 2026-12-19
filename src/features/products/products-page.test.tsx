@@ -434,16 +434,16 @@ describe("ProductsPage", () => {
     const user = userEvent.setup();
     const group = await screen.findByRole("button", { name: "Agrupar por" });
     expect(group).toHaveTextContent("Presentación");
-    expect(within(screen.getByRole("article", { name: "Producto Coral" })).getByRole("heading", { name: "1042 - C$1,250.00" })).toBeVisible();
-    expect(within(screen.getByRole("article", { name: "Producto Coral" })).getByText("Coral")).toBeVisible();
-    const imageButton = within(screen.getByRole("article", { name: "Producto Coral" })).getByRole("button", { name: "Ver variantes de Coral" });
-    imageButton.focus();
+    expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByText("C$1,250.00")).toBeVisible();
+    expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByText("Coral")).toBeVisible();
+    const variantsButton = within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" });
+    variantsButton.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cerrar variantes" }));
     await user.click(group);
     await user.click(within(screen.getByRole("listbox", { name: "Agrupar por" })).getByRole("option", { name: "Producto" }));
-    expect(screen.getByRole("article", { name: "Producto Vestido satinado" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Código 1042" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Tabla" }));
     expect(screen.getByText("Vestido satinado")).toBeVisible();
   });
@@ -468,8 +468,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
 
-    const card = await screen.findByRole("article", { name: "Producto Coral" });
-    expect(within(card).getByRole("heading", { name: "1042 - C$352.00" })).toBeVisible();
+    const card = await screen.findByRole("article", { name: "Código 1042 · Coral" });
+    expect(within(card).getByText("C$352.00")).toBeVisible();
     expect(card.querySelector("s")).toHaveTextContent("C$440.00");
   });
 
@@ -484,10 +484,10 @@ describe("ProductsPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Agrupar por" }));
     await user.click(within(screen.getByRole("listbox", { name: "Agrupar por" })).getByRole("option", { name: "Presentación" }));
-    const card = screen.getByRole("article", { name: "Producto Vestido satinado · 1042" });
-    expect(within(card).getByRole("heading", { name: "1042 - C$1,250.00" })).toBeVisible();
+    const card = screen.getByRole("article", { name: "Código 1042" });
+    expect(within(card).getByText("C$1,250.00")).toBeVisible();
     expect(within(card).queryByText("Sin nombre")).not.toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Ver variantes de Vestido satinado · 1042" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Ver variantes de Código 1042" })).toBeVisible();
   });
 
   it("presenta la cuadrícula como un catálogo visual compacto", async () => {
@@ -502,8 +502,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
     const catalog = await screen.findByRole("region", { name: /Cat.*cuadr/ });
-    expect(catalog).toHaveClass("grid-cols-2", "sm:grid-cols-3", "md:grid-cols-4", "lg:grid-cols-5", "xl:grid-cols-6", "2xl:grid-cols-8");
-    const image = within(catalog).getByRole("img", { name: "Imagen de Coral" });
+    expect(catalog).toHaveClass("grid-cols-2", "sm:grid-cols-3", "lg:grid-cols-4", "xl:grid-cols-5", "2xl:grid-cols-6");
+    const image = within(catalog).getByRole("button", { name: "Ver fotos de Código 1042 · Coral" }).querySelector("img");
     expect(image).toHaveAttribute("src", "/images/coral.jpg");
     expect(image).toHaveClass("aspect-square", "object-contain");
   });
@@ -519,13 +519,12 @@ describe("ProductsPage", () => {
     });
 
     renderProducts();
-    const card = await screen.findByRole("article", { name: "Producto " + longName });
+    const card = await screen.findByRole("article", { name: "Código 1042 · " + longName });
     const name = within(card).getByText(longName);
     expect(name).toHaveClass("truncate");
     expect(name).toHaveAttribute("title", longName);
     const status = within(card).getByText("Disponible", { exact: true });
     expect(status).toBeVisible();
-    expect(status).toHaveClass("text-pw-brand-deep");
   });
 
   it("espera a que termine de escribirse el código antes de buscar", async () => {
@@ -556,7 +555,7 @@ describe("ProductsPage", () => {
     });
 
     renderProducts();
-    await user.click(await screen.findByRole("button", { name: "Ver variantes de Coral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver variantes de Código 1042 · Coral" }));
 
     const dialog = screen.getByRole("dialog", { name: "Variantes de Coral" });
     expect(dialog).toBeVisible();
@@ -613,7 +612,7 @@ describe("ProductsPage", () => {
 
     expect(screen.getByText("Coral")).toBeVisible();
     expect(screen.getByText("Negro")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Ver variantes de Negro" }));
+    await user.click(screen.getByRole("button", { name: "Ver variantes de Código 1042 · Negro" }));
 
     const dialog = screen.getByRole("dialog", { name: "Variantes de Negro" });
     expect(within(dialog).getByRole("heading", { name: "Variantes de Negro" })).toHaveClass("truncate", "whitespace-nowrap");
@@ -748,13 +747,13 @@ describe("ProductsPage", () => {
     });
 
     renderProducts();
-    fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
-    await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
+    const card = await screen.findByRole("article", { name: "Código 1042 · Coral" });
+    await user.click(within(card).getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Modificar precio" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Modificar precio" });
     expect(within(dialog).getByText("C$")).toBeVisible();
+    expect(within(dialog).getByText("Presentación Coral", { exact: false })).toBeVisible();
     expect(within(dialog).getByRole("img", { name: "Imagen de Vestido satinado" })).toHaveAttribute("src", "/images/vestido.jpg");
   });
 
@@ -846,6 +845,8 @@ describe("ProductsPage", () => {
 
 
   it("abre las imágenes en un modal desde el menú de acciones del producto", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -862,12 +863,15 @@ describe("ProductsPage", () => {
     await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
 
     expect(await screen.findByRole("img", { name: "Coral — imagen principal" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Generales" }));
     expect(await screen.findByRole("img", { name: "Producto — imagen principal" })).toHaveAttribute("src", "/images/general.webp");
     expect(auth.request).toHaveBeenCalledWith("/api/v1/products/42/images");
     expect(auth.request).toHaveBeenCalledWith("/api/v1/products/42/images?productPresentationId=7");
   });
 
   it("mantiene la galería disponible al cambiar de tabla a cuadrícula", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -883,36 +887,42 @@ describe("ProductsPage", () => {
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
     await screen.findByRole("img", { name: "Coral — imagen principal" });
-    await user.click(screen.getByRole("button", { name: "Cerrar gestión de imágenes" }));
+    await user.click(screen.getByRole("button", { name: "Cerrar galería" }));
     await user.click(screen.getByRole("button", { name: /Cuadr/ }));
 
-    const card = screen.getByRole("article", { name: "Producto Coral" });
-    expect(within(card).getByRole("img", { name: "Imagen de Coral" })).toHaveAttribute("src", "/images/coral-thumb.webp");
-    await user.click(within(card).getByRole("button", { name: "Ver variantes de Coral" }));
+    const card = screen.getByRole("article", { name: "Código 1042 · Coral" });
+    await user.click(within(card).getByRole("button", { name: "Acciones de Vestido satinado" }));
+    await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
+    const gridGallery = screen.getByRole("dialog", { name: "Galería de Código 1042 · Coral" });
+    expect(await within(gridGallery).findByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
+    await user.click(within(gridGallery).getByRole("button", { name: "Cerrar galería" }));
+    await user.click(within(card).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" }));
     const dialog = screen.getByRole("dialog", { name: "Variantes de Coral" });
     expect(within(dialog).getByRole("table", { name: "Variantes de Coral" })).toBeVisible();
-    const imageListRequests = auth.request.mock.calls.filter(([path]) => path === "/api/v1/products/42/images?productPresentationId=7");
-    expect(imageListRequests).toHaveLength(1);
     await user.click(within(dialog).getByRole("button", { name: "Gestionar imágenes" }));
-    const gallery = screen.getByRole("dialog", { name: "Gestionar imágenes de Vestido satinado" });
+    const gallery = screen.getByRole("dialog", { name: "Galería de Código 1042 · Coral" });
     expect(dialog).not.toBeInTheDocument();
-    expect(within(gallery).getByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
+    expect(await within(gallery).findByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
     expect(within(gallery).queryByRole("region", { name: "Imágenes generales del producto" })).not.toBeInTheDocument();
-    await user.click(within(gallery).getByRole("button", { name: "Cerrar gestión de imágenes" }));
+    await user.click(within(gallery).getByRole("button", { name: "Cerrar galería" }));
     expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
   });
 
   it("actualiza la miniatura de la presentación cuando cambia la principal", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
+    let images = [presentationPrimaryImage(), presentationSecondaryImage()];
     auth.request.mockImplementation((path: string, init?: RequestInit) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
       if (path === "/api/v1/categories" || path === "/api/v1/sizes" || path === "/api/v1/subcategories") return jsonResponse([]);
-      if (path === "/api/v1/products/42/images?productPresentationId=7") return jsonResponse([presentationPrimaryImage(), presentationSecondaryImage()]);
+      if (path === "/api/v1/products/42/images?productPresentationId=7") return jsonResponse(images);
       if (path === "/api/v1/products/42/images" && init?.method === "PUT") {
-        return jsonResponse([
+        images = [
           { ...presentationSecondaryImage(), isPrimary: true, sortOrder: 0 },
           { ...presentationPrimaryImage(), isPrimary: false, sortOrder: 1 },
-        ]);
+        ];
+        return jsonResponse(images);
       }
       if (path === "/api/v1/products/42/images") return jsonResponse([]);
       throw new Error("Unexpected request: " + path);
@@ -932,12 +942,24 @@ describe("ProductsPage", () => {
       );
     });
 
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
-    await user.click(screen.getByRole("button", { name: /Ampliar imagen de Vestido satinado/ }));
-    const preview = screen.getByRole("dialog", { name: /Imagen de Vestido satinado/ });
-    expect(within(preview).getByRole("img")).toHaveAttribute("src", presentationSecondaryImage().webUrl);
-    await user.click(within(preview).getByRole("button", { name: "Cerrar imagen" }));
+    await user.click(screen.getByRole("button", { name: "Cerrar galería" }));
+    await user.click(screen.getByRole("button", { name: "Ver fotos del código 1042" }));
+    const preview = screen.getByRole("dialog", { name: "Galería de Código 1042 · Coral" });
+    expect(await within(preview).findByText("1 de 2")).toBeVisible();
+    expect(within(preview).getByRole("img", { name: /Foto 1/ })).toHaveAttribute("src", presentationSecondaryImage().webUrl);
+    await user.click(within(preview).getByRole("button", { name: "Foto siguiente" }));
+    expect(within(preview).getByRole("img", { name: /Foto 2/ })).toHaveAttribute("src", presentationPrimaryImage().webUrl);
+    await user.click(within(preview).getByRole("button", { name: "Cerrar galería" }));
     expect(preview).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cuadrícula" }));
+    await user.click(screen.getByRole("button", { name: "Ver fotos de Código 1042 · Coral" }));
+    const gridPreview = screen.getByRole("dialog", { name: "Galería de Código 1042 · Coral" });
+    expect(await within(gridPreview).findByText("1 de 2")).toBeVisible();
+    await user.click(within(gridPreview).getByRole("button", { name: "Gestionar imágenes" }));
+    const editor = within(gridPreview).getByRole("region", { name: "Imágenes de Coral" });
+    expect(within(editor).getByRole("button", { name: /Marcar como principal/ })).toBeVisible();
+    expect(within(editor).getAllByRole("button", { name: /Eliminar/ })).toHaveLength(2);
+    await user.click(within(gridPreview).getByRole("button", { name: "Ocultar edición" }));
+    expect(within(gridPreview).getByText("1 de 2")).toBeVisible();
   });
 });

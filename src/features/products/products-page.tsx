@@ -1,5 +1,5 @@
 import { NewCollectionEditor } from "./new-collection-editor";
-﻿import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/auth-provider";
@@ -11,14 +11,24 @@ import { SelectControl } from "../../shared/ui/select-control";
 import { StatusBadge } from "../../shared/ui/status-badge";
 import { useToast } from "../../shared/ui/toast-context";
 import { PresentationColorEditor } from "./presentation-color-editor";
-import { ProductPresentationImages } from "./product-presentation-images";
 import { buildProductsPath, defaultProductFilters, formatProductPrice, productAvailability, productAvailabilityLabel, productAvailabilityTone, productPresentationLabel, productSizeCount, productTotals, type PaginatedProducts, type ProductCategory, type ProductDTO, type ProductFilters, type ProductImageDTO, type ProductInventoryMovementDTO, type ProductSize, type ProductSubcategory } from "./product-types";
-import { ZoomableImage } from "../../shared/ui/zoomable-image";
+import { ProductPhotoGallery, type ProductPhotoTarget } from "./product-photo-gallery";
 import type { RequestFn } from "./product-images-api";
 
 type Presentation = ProductDTO["presentations"][number];
 type Variant = Presentation["sizes"][number];
+type ProductActions = {
+  onProductMovement: (product: ProductDTO) => void;
+  onManageImages: (product: ProductDTO, presentation?: Presentation) => void;
+  onManagePrice: (product: ProductDTO, presentation?: Presentation) => void;
+  onViewPhotos: (target: ProductPhotoTarget) => void;
+};
 type GroupMode = "product" | "presentation";
+const filterNameOrder = new Intl.Collator("es", { sensitivity: "base" });
+function compareFilterNames(a: { name: string }, b: { name: string }) {
+  return filterNameOrder.compare(a.name, b.name);
+}
+
 type ProductError = { detail: string; forbidden: boolean };
 
 function fromParams(params: URLSearchParams): ProductFilters {
@@ -45,13 +55,30 @@ function price(product: ProductDTO) {
   const lowest = lowestPrice(product);
   return lowest ? formatProductPrice(lowest.current) : "Sin precio";
 }
-function imageFor(product: ProductDTO, cache: Record<number, ProductImageDTO[]>) { return product.presentations.flatMap((p) => cache[p.id] ?? []).find((image) => image.isPrimary)?.thumbnailUrl ?? product.primaryImageUrl ?? product.presentations[0]?.primaryImageUrl ?? null; }
+function productCover(product: ProductDTO, cache: Record<number, ProductImageDTO[]>, presentation?: Presentation) {
+  const coverImage = (presentation ? [presentation] : product.presentations)
+    .flatMap(item => cache[item.id] ?? []).find(image => image.isPrimary);
+  const cover = coverImage?.thumbnailUrl ?? (presentation ? presentation.primaryImageUrl :
+    product.primaryImageUrl ?? product.presentations[0]?.primaryImageUrl) ?? null;
+  return { cover, coverImage };
+}
 
 export function ProductsPage() {
   const { request } = useAuth(); const { showToast } = useToast(); const { setAction, setHeading } = usePageActions();
   const [params, setParams] = useSearchParams(); const filters = useMemo(() => fromParams(params), [params]);
   const [products, setProducts] = useState<PaginatedProducts | null>(null); const [categories, setCategories] = useState<ProductCategory[]>([]); const [subcategories, setSubcategories] = useState<ProductSubcategory[]>([]); const [sizes, setSizes] = useState<ProductSize[]>([]);
-  const [loading, setLoading] = useState(true); const [error, setError] = useState<ProductError | null>(null); const [retry, setRetry] = useState(0); const [expanded, setExpanded] = useState<string | null>(null); const [view, setView] = useState<"table" | "grid">("grid"); const [group, setGroup] = useState<GroupMode>("presentation"); const [cache, setCache] = useState<Record<number, ProductImageDTO[]>>({}); const [dialog, setDialog] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [movement, setMovement] = useState<{ product: ProductDTO; presentation?: Presentation; variant?: Variant } | null>(null); const [imageManager, setImageManager] = useState<ProductDTO | null>(null); const [priceEditor, setPriceEditor] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [code, setCode] = useState(filters.code); const [pageSizeDraft, setPageSizeDraft] = useState(String(filters.pageSize)); const [exporting, setExporting] = useState(false); const requestId = useRef(0);
+  const [loading, setLoading] = useState(true); const [error, setError] = useState<ProductError | null>(null); const [retry, setRetry] = useState(0); const [expanded, setExpanded] = useState<string | null>(null); const [view, setView] = useState<"table" | "grid">("grid"); const [group, setGroup] = useState<GroupMode>("presentation"); const [cache, setCache] = useState<Record<number, ProductImageDTO[]>>({}); const [dialog, setDialog] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [movement, setMovement] = useState<{ product: ProductDTO; presentation?: Presentation; variant?: Variant } | null>(null); const [priceEditor, setPriceEditor] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [code, setCode] = useState(filters.code); const [pageSizeDraft, setPageSizeDraft] = useState(String(filters.pageSize)); const [exporting, setExporting] = useState(false); const requestId = useRef(0);
+  const [gallery, setGallery] = useState<ProductPhotoTarget | null>(null);
+  const productActions: ProductActions = {
+    onProductMovement: (product) => setMovement({ product }),
+    onManageImages: (product, presentation) => {
+      const start = presentation ? undefined : null;
+      setGallery({ product, presentationId: presentation?.id, startInManagement: true,
+        initialScope: start, ...productCover(product, cache, presentation) });
+    },
+    onManagePrice: (product, presentation) => setPriceEditor({ product, presentation }),
+    onViewPhotos: setGallery,
+  };
   useEffect(() => { setHeading({ title: "Productos", breadcrumbs: "Inventario" }); return () => setHeading(null); }, [setHeading]);
   useEffect(() => { setAction(<button type="button" disabled={exporting} className="inline-flex min-h-11 items-center rounded-lg border border-pw-line bg-white px-4 text-sm font-extrabold text-pw-ink" onClick={() => void exportProducts(request, filters, setExporting, showToast)}>{exporting ? "Preparando Excel…" : "Descargar Excel"}</button>); return () => setAction(null); }, [exporting, filters, request, setAction, showToast]);
   useEffect(() => setCode(filters.code), [filters.code]);
@@ -59,7 +86,7 @@ export function ProductsPage() {
   useEffect(() => { if (code === filters.code) return undefined; const timer = window.setTimeout(() => setParams(query({ ...filters, code, availability: filters.availability, page: 1 })), 600); return () => window.clearTimeout(timer); }, [code, filters, setParams]);
   useEffect(() => {
     let active = true; const load = async (path: string) => { try { const response = await request(path); return response.ok ? await response.json() : null; } catch { return null; } };
-    void Promise.all([load("/api/v1/categories"), load("/api/v1/sizes"), load("/api/v1/subcategories")]).then(([a, b, c]) => { if (!active) return; if (a) setCategories(a as ProductCategory[]); if (b) setSizes(b as ProductSize[]); if (c) setSubcategories(c as ProductSubcategory[]); }); return () => { active = false; };
+    void Promise.all([load("/api/v1/categories"), load("/api/v1/sizes"), load("/api/v1/subcategories")]).then(([a, b, c]) => { if (!active) return; if (a) setCategories((a as ProductCategory[]).toSorted(compareFilterNames)); if (b) setSizes(b as ProductSize[]); if (c) setSubcategories(c as ProductSubcategory[]); }); return () => { active = false; };
   }, [request]);
   useEffect(() => {
     const current = ++requestId.current; const requestFilters = filters; setLoading(true); setError(null);
@@ -71,7 +98,7 @@ export function ProductsPage() {
   const clear = () => { setCode(""); update({ ...defaultProductFilters, codeDescending: filters.codeDescending }); };
   const activeFilters = Boolean(filters.availability || filters.code || filters.categoryId || filters.subcategoryId || filters.sizeId);
   const subcategoryOptions = filters.categoryId ? subcategories.filter((item) => String(item.categoryId) === filters.categoryId) : subcategories;
-  const imagesChanged = (id: number, images: ProductImageDTO[]) => { setCache((old) => ({ ...old, [id]: images })); const primary = images.find((image) => image.isPrimary)?.thumbnailUrl; if (!primary) return; setProducts((old) => old ? { ...old, items: old.items.map((product) => ({ ...product, primaryImageUrl: product.presentations.some((p) => p.id === id) ? primary : product.primaryImageUrl, presentations: product.presentations.map((p) => p.id === id ? { ...p, primaryImageUrl: primary } : p) })) } : old); };
+  const imagesChanged = (id: number, images: ProductImageDTO[]) => { setCache((old) => ({ ...old, [id]: images })); const primary = images.find((image) => image.isPrimary)?.thumbnailUrl; if (!primary) { setRetry(value => value + 1); return; } setProducts((old) => old ? { ...old, items: old.items.map((product) => ({ ...product, primaryImageUrl: product.presentations.some((p) => p.id === id) ? primary : product.primaryImageUrl, presentations: product.presentations.map((p) => p.id === id ? { ...p, primaryImageUrl: primary } : p) })) } : old); };
   function colorSaved(productId: number, presentationId: number, colorId: number | null) {
     const updatePresentation = (presentation: Presentation) =>
       presentation.id === presentationId ? { ...presentation, colorId } : presentation;
@@ -95,21 +122,26 @@ export function ProductsPage() {
     </FilterBar>
     {loading ? <LoadingState /> : null}{!loading && error?.forbidden ? <ErrorState title="Acceso restringido" description="No tienes permiso para ver los productos." /> : null}{!loading && error && !error.forbidden ? <ErrorState title="No pudimos cargar los productos" description={error.detail} onRetry={() => setRetry((value) => value + 1)} /> : null}
     {!loading && !error && products?.totalCount === 0 ? <EmptyState title={activeFilters ? "No hay productos que coincidan" : "Aún no hay productos"} description="Prueba con otros filtros o restablece los valores." /> : null}
-    {!error && products && products.totalCount > 0 ? <><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p aria-live="polite" className="text-sm text-pw-muted"><strong className="text-pw-ink">{products.totalCount} {products.totalCount === 1 ? "producto" : "productos"}</strong> en el catálogo</p><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap"><div className="w-full sm:w-44"><SelectControl aria-label="Ordenar código" id="product-order" value={filters.codeDescending ? "desc" : "asc"} options={[{ value: "asc", label: "Código: menor a mayor" }, { value: "desc", label: "Código: mayor a menor" }]} onChange={(event) => update({ ...filters, codeDescending: event.target.value === "desc", page: 1 })} /></div><div className="w-full sm:w-44"><SelectControl aria-label="Agrupar por" id="product-group" value={group} options={[{ value: "product", label: "Producto" }, { value: "presentation", label: "Presentación" }]} onChange={(event) => setGroup(event.target.value as GroupMode)} /></div><div aria-label="Vista" className="inline-flex min-h-11 shrink-0 rounded-lg border border-pw-line bg-pw-canvas p-1"><button type="button" aria-label="Tabla" aria-pressed={view === "table"} className={view === "table" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("table")}>Tabla</button><button type="button" aria-label="Cuadrícula" aria-pressed={view === "grid"} className={view === "grid" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("grid")}>Cuadrícula</button></div><label className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-pw-line bg-white px-3 text-xs font-extrabold text-pw-muted" htmlFor="products-page-size">Por página<input aria-label="Productos por página" id="products-page-size" type="number" min={1} max={100} step={1} inputMode="numeric" value={pageSizeDraft} onChange={(event) => setPageSizeDraft(event.target.value)} onBlur={applyPageSize} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="min-h-8 w-14 rounded-md border border-pw-line px-2 text-center text-sm font-bold text-pw-ink" /></label></div></div>{!loading ? <>{view === "table" ? <ProductsTable products={products.items} cache={cache} group={group} expanded={expanded} toggle={(rowKey) => setExpanded((old) => old === rowKey ? null : rowKey)} onMovement={(product, presentation, variant) => setMovement({ product, presentation, variant })} onProductMovement={(product) => setMovement({ product })} onManageImages={(product) => setImageManager(product)} onManagePrice={(product, presentation) => setPriceEditor({ product, presentation })} /> : <ProductGrid products={products.items} group={group} cache={cache} onVariants={(product, presentation) => setDialog({ product, presentation })} />}<Pagination page={products.page} totalPages={products.totalPages} onPageChange={(page) => update({ ...filters, page })} /></> : null}</> : null}
-    {dialog && !imageManager ? <VariantsDialog item={dialog} request={request} onColorSaved={colorSaved} onManageImages={() => setImageManager(dialog.product)} onClose={() => setDialog(null)} onMovement={(product, presentation, variant) => { setDialog(null); setMovement({ product, presentation, variant }); }} /> : null}{imageManager ? <ProductImagesDialog product={products?.items.find((product) => product.id === imageManager.id) ?? imageManager} presentationId={dialog?.presentation?.id} request={request} cache={cache} onImagesChange={imagesChanged} onGeneralImagesEdited={() => setRetry((value) => value + 1)} onClose={() => setImageManager(null)} /> : null}{priceEditor ? <PriceDialog target={priceEditor} request={request} onSaved={() => { setPriceEditor(null); setRetry((value) => value + 1); showToast({ tone: "success", title: "Precio actualizado", detail: priceEditor.presentation ? "Se actualizó el precio de la presentación." : "Se actualizó el precio del producto." }); }} onClose={() => setPriceEditor(null)} /> : null}{movement ? <MovementsDialog request={request} product={movement.product} presentation={movement.presentation} variant={movement.variant} onClose={() => setMovement(null)} /> : null}
+    {!error && products && products.totalCount > 0 ? <><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p aria-live="polite" className="text-sm text-pw-muted"><strong className="text-pw-ink">{products.totalCount} {products.totalCount === 1 ? "producto" : "productos"}</strong> en el catálogo</p><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap"><div className="w-full sm:w-44"><SelectControl aria-label="Ordenar código" id="product-order" value={filters.codeDescending ? "desc" : "asc"} options={[{ value: "asc", label: "Código: menor a mayor" }, { value: "desc", label: "Código: mayor a menor" }]} onChange={(event) => update({ ...filters, codeDescending: event.target.value === "desc", page: 1 })} /></div><div className="w-full sm:w-44"><SelectControl aria-label="Agrupar por" id="product-group" value={group} options={[{ value: "product", label: "Producto" }, { value: "presentation", label: "Presentación" }]} onChange={(event) => setGroup(event.target.value as GroupMode)} /></div><div aria-label="Vista" className="inline-flex min-h-11 shrink-0 rounded-lg border border-pw-line bg-pw-canvas p-1"><button type="button" aria-label="Tabla" aria-pressed={view === "table"} className={view === "table" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("table")}>Tabla</button><button type="button" aria-label="Cuadrícula" aria-pressed={view === "grid"} className={view === "grid" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("grid")}>Cuadrícula</button></div><label className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-pw-line bg-white px-3 text-xs font-extrabold text-pw-muted" htmlFor="products-page-size">Por página<input aria-label="Productos por página" id="products-page-size" type="number" min={1} max={100} step={1} inputMode="numeric" value={pageSizeDraft} onChange={(event) => setPageSizeDraft(event.target.value)} onBlur={applyPageSize} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="min-h-8 w-14 rounded-md border border-pw-line px-2 text-center text-sm font-bold text-pw-ink" /></label></div></div>{!loading ? <>{view === "table" ? <ProductsTable products={products.items} cache={cache} group={group} expanded={expanded} toggle={(rowKey) => setExpanded((old) => old === rowKey ? null : rowKey)} onMovement={(product, presentation, variant) => setMovement({ product, presentation, variant })} {...productActions} /> : <ProductGrid {...productActions} products={products.items} group={group} cache={cache} onVariants={(product, presentation) => setDialog({ product, presentation })} />}<Pagination page={products.page} totalPages={products.totalPages} onPageChange={(page) => update({ ...filters, page })} /></> : null}</> : null}
+    {gallery && <ProductPhotoGallery target={gallery} request={request} onImagesChange={imagesChanged} onGeneralImagesEdited={() => setRetry(value => value + 1)} onClose={() => setGallery(null)} />}
+    {dialog && !gallery ? <VariantsDialog item={dialog} request={request} onColorSaved={colorSaved} onManageImages={() => productActions.onManageImages(dialog.product, dialog.presentation)} onClose={() => setDialog(null)} onMovement={(product, presentation, variant) => { setDialog(null); setMovement({ product, presentation, variant }); }} /> : null}{priceEditor ? <PriceDialog target={priceEditor} request={request} onSaved={() => { setPriceEditor(null); setRetry((value) => value + 1); showToast({ tone: "success", title: "Precio actualizado", detail: priceEditor.presentation ? "Se actualizó el precio de la presentación." : "Se actualizó el precio del producto." }); }} onClose={() => setPriceEditor(null)} /> : null}{movement ? <MovementsDialog request={request} product={movement.product} presentation={movement.presentation} variant={movement.variant} onClose={() => setMovement(null)} /> : null}
   </div>;
 }
 
 function ProductImage({ src, alt, className = "h-12 w-10", fit = "cover" }: { src: string | null; alt: string; className?: string; fit?: "cover" | "contain" }) { return src ? <img src={src} alt={alt} className={className + " aspect-square rounded-lg bg-pw-brand-soft " + (fit === "contain" ? "object-contain" : "object-cover")} /> : <span aria-hidden="true" className={className + " grid place-items-center rounded-lg bg-pw-brand-soft text-pw-brand-deep"}>✦</span>; }
-function ProductsTable({ products, cache, group, expanded, toggle, onMovement, onProductMovement, onManageImages, onManagePrice }: { products: ProductDTO[]; cache: Record<number, ProductImageDTO[]>; group: GroupMode; expanded: string | null; toggle: (rowKey: string) => void; onMovement: (product: ProductDTO, presentation: Presentation, variant: Variant) => void; onProductMovement: (product: ProductDTO) => void; onManageImages: (product: ProductDTO) => void; onManagePrice: (product: ProductDTO, presentation?: Presentation) => void }) {
-  const tableProducts = group === "presentation" ? products.flatMap((product) => product.presentations.map((presentation) => ({ product: { ...product, presentations: [presentation] }, rowKey: `${product.id}-${presentation.id}` }))) : products.map((product) => ({ product, rowKey: String(product.id) }));
-  return <div className="overflow-x-auto rounded-xl border border-pw-line bg-white"><table aria-label="Productos agrupados por producto, con sus presentaciones y disponibilidad." className="w-full min-w-[1100px] table-fixed border-collapse text-left text-sm"><caption className="sr-only">Productos agrupados por producto, con sus presentaciones y disponibilidad.</caption><colgroup><col className="w-[22%]" /><col className="w-[7%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[6%]" /><col className="w-[8%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[8%]" /></colgroup><thead className="bg-pw-brand-soft text-[0.8125rem] uppercase text-pw-ink"><tr>{["Producto", "Código", "Categoría", "Subcategoría", "Presentaciones", "Tallas", "Precio", "Disponible", "Estado", ""].map((header) => <th key={header} scope="col" className={"border-b border-pw-brand/35 px-4 py-3.5 font-extrabold " + (["Código", "Tallas", "Precio", "Disponible"].includes(header) ? "text-center " : "")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{tableProducts.map(({ product, rowKey }) => { const totals = productTotals(product); const state = productAvailability(product); const isExpanded = expanded === rowKey;
+function ProductsTable({ products, cache, group, expanded, toggle, onMovement, onProductMovement, onManageImages, onManagePrice, onViewPhotos }: ProductActions & {
+  products: ProductDTO[];
+  cache: Record<number, ProductImageDTO[]>;
+  group: GroupMode;
+  expanded: string | null;
+  toggle: (rowKey: string) => void;
+  onMovement: (product: ProductDTO, presentation: Presentation, variant: Variant) => void;
+}) {
+  const tableProducts = group === "presentation" ? products.flatMap((product) => product.presentations.map((presentation) => ({ original: product, product: { ...product, presentations: [presentation] }, rowKey: `${product.id}-${presentation.id}` }))) : products.map((product) => ({ original: product, product, rowKey: String(product.id) }));
+  return <div className="overflow-x-auto rounded-xl border border-pw-line bg-white"><table aria-label="Productos agrupados por producto, con sus presentaciones y disponibilidad." className="w-full min-w-[1100px] table-fixed border-collapse text-left text-sm"><caption className="sr-only">Productos agrupados por producto, con sus presentaciones y disponibilidad.</caption><colgroup><col className="w-[22%]" /><col className="w-[7%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[6%]" /><col className="w-[8%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[8%]" /></colgroup><thead className="bg-pw-brand-soft text-[0.8125rem] uppercase text-pw-ink"><tr>{["Producto", "Código", "Categoría", "Subcategoría", "Presentaciones", "Tallas", "Precio", "Disponible", "Estado", ""].map((header) => <th key={header} scope="col" className={"border-b border-pw-brand/35 px-4 py-3.5 font-extrabold " + (["Código", "Tallas", "Precio", "Disponible"].includes(header) ? "text-center " : "")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{tableProducts.map(({ original, product, rowKey }) => { const totals = productTotals(product); const state = productAvailability(product); const isExpanded = expanded === rowKey;
     const presentation = group === "presentation" ? product.presentations[0] : undefined;
-    const primaryImage = presentation ? cache[presentation.id]?.find((image) => image.isPrimary) : undefined;
-    const imageUrl = presentation ? presentation.primaryImageUrl : product.primaryImageUrl;
-    const thumbnail = primaryImage?.thumbnailUrl ?? imageUrl;
-    const imageName = presentation?.name ? product.name + " · " + presentation.name : product.name;
-    return <Fragment key={rowKey}><tr key={rowKey}><td className="max-w-0 overflow-hidden px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><button aria-label={"Ver detalles de " + product.name} aria-expanded={isExpanded} aria-controls={"product-details-" + rowKey} title={isExpanded ? "Ocultar detalles" : "Ver detalles"} type="button" className="group grid h-9 w-9 shrink-0 place-items-center rounded-full border border-pw-line bg-pw-canvas text-pw-muted transition-colors hover:border-pw-brand hover:bg-pw-brand-soft hover:text-pw-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40 active:scale-95" onClick={() => toggle(rowKey)}><ChevronIcon expanded={isExpanded} /></button>{thumbnail ? <ZoomableImage src={thumbnail} previewSrc={primaryImage?.webUrl ?? imageUrl ?? thumbnail} name={imageName} thumbnailAlt={"Imagen de " + product.name} className="h-10 w-10 shrink-0 rounded-lg bg-pw-brand-soft" /> : <ProductImage src={null} alt="" className="h-10 w-10 shrink-0" />}<span className="min-w-0 flex-1"><strong className="block max-w-[10rem] truncate" title={product.name}>{product.name}</strong><span className="block max-w-[10rem] truncate text-xs text-pw-muted" title={product.supplierProductCode}>{product.supplierProductCode}</span></span></div></td><td className="px-4 py-3 text-center font-semibold text-pw-muted">{product.code}</td><td className="px-4 py-3">{text(product.categoryName, "Sin categoría")}</td><td className="px-4 py-3">{text(product.subcategoryName, "Sin subcategoría")}</td><td className="px-4 py-3"><button type="button" className="font-extrabold text-pw-brand-deep underline underline-offset-2" onClick={() => toggle(rowKey)}>{productPresentationLabel(product.presentations.length)}</button><span className="mt-1 block truncate text-xs text-pw-muted">{product.presentations.map((p) => text(p.name)).join(" · ")}</span></td><td className="px-4 py-3 text-center">{productSizeCount(product)}</td><td className="px-4 py-3 text-center font-bold">{price(product)}</td><td className="px-4 py-3 text-center font-extrabold text-green-800">{totals.available}</td><td className="px-4 py-3"><StatusBadge tone={productAvailabilityTone(state)}>{productAvailabilityLabel(state)}</StatusBadge></td><td className="px-4 py-3"><ProductActionsMenu product={product} onMovements={onProductMovement} onManageImages={onManageImages} onManagePrice={() => onManagePrice(product, group === "presentation" ? product.presentations[0] : undefined)} /></td></tr>{isExpanded ? <tr id={"product-details-" + rowKey} key={rowKey + "-details"}><td colSpan={10} className="px-5 py-4"><div className="w-full space-y-5">{product.presentations.map((presentation) => <div key={presentation.id}><VariantTable product={product} presentation={presentation} onMovement={onMovement} /></div>)}</div></td></tr> : null}</Fragment>; })}</tbody></table></div>;
+    const { cover, coverImage } = productCover(product, cache, presentation);
+    return <Fragment key={rowKey}><tr key={rowKey}><td className="max-w-0 overflow-hidden px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><button aria-label={"Ver detalles de " + product.name} aria-expanded={isExpanded} aria-controls={"product-details-" + rowKey} title={isExpanded ? "Ocultar detalles" : "Ver detalles"} type="button" className="group grid h-9 w-9 shrink-0 place-items-center rounded-full border border-pw-line bg-pw-canvas text-pw-muted transition-colors hover:border-pw-brand hover:bg-pw-brand-soft hover:text-pw-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40 active:scale-95" onClick={() => toggle(rowKey)}><ChevronIcon expanded={isExpanded} /></button><button type="button" aria-label={"Ver fotos del código " + product.code} className="h-10 w-10 shrink-0 cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-pw-brand" onClick={() => onViewPhotos({ product: original, presentationId: presentation?.id, cover, coverImage })}><ProductImage src={cover} alt={"Imagen de " + product.name} className="h-10 w-10" /></button><span className="min-w-0 flex-1"><strong className="block max-w-[10rem] truncate" title={product.name}>{product.name}</strong><span className="block max-w-[10rem] truncate text-xs text-pw-muted" title={product.supplierProductCode}>{product.supplierProductCode}</span></span></div></td><td className="px-4 py-3 text-center font-semibold text-pw-muted">{product.code}</td><td className="px-4 py-3">{text(product.categoryName, "Sin categoría")}</td><td className="px-4 py-3">{text(product.subcategoryName, "Sin subcategoría")}</td><td className="px-4 py-3"><button type="button" className="font-extrabold text-pw-brand-deep underline underline-offset-2" onClick={() => toggle(rowKey)}>{productPresentationLabel(product.presentations.length)}</button><span className="mt-1 block truncate text-xs text-pw-muted">{product.presentations.map((p) => text(p.name)).join(" · ")}</span></td><td className="px-4 py-3 text-center">{productSizeCount(product)}</td><td className="px-4 py-3 text-center font-bold">{price(product)}</td><td className="px-4 py-3 text-center font-extrabold text-green-800">{totals.available}</td><td className="px-4 py-3"><StatusBadge tone={productAvailabilityTone(state)}>{productAvailabilityLabel(state)}</StatusBadge></td><td className="px-4 py-3"><ProductActionsMenu product={original} onMovements={onProductMovement} onManageImages={() => onManageImages(original, presentation)} onManagePrice={() => onManagePrice(original, presentation)} /></td></tr>{isExpanded ? <tr id={"product-details-" + rowKey} key={rowKey + "-details"}><td colSpan={10} className="px-5 py-4"><div className="w-full space-y-5">{product.presentations.map((presentation) => <div key={presentation.id}><VariantTable product={product} presentation={presentation} onMovement={onMovement} /></div>)}</div></td></tr> : null}</Fragment>; })}</tbody></table></div>;
 }
 
 function ChevronIcon({ expanded }: { expanded: boolean }) {
@@ -124,49 +156,6 @@ function ProductActionsMenu({ product, onMovements, onManageImages, onManagePric
   return <div ref={menuRef} className="relative flex justify-center"><button type="button" aria-label={"Acciones de " + product.name} aria-expanded={open} aria-haspopup="menu" title="Abrir acciones" className="grid h-10 w-10 place-items-center rounded-lg border border-pw-line text-pw-ink transition-colors hover:border-pw-brand hover:bg-pw-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40" onClick={toggleMenu}><svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5.5h.01M12 12h.01M12 18.5h.01" /></svg></button>{open ? createPortal(<div ref={popupRef} role="menu" aria-label={"Acciones de " + product.name} style={{ top: position.top, left: position.left }} className="fixed z-50 w-52 rounded-xl border border-pw-line bg-white p-1.5 shadow-xl"><button type="button" role="menuitem" className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-bold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40" onClick={() => choose(onMovements)}>Ver movimientos</button><button type="button" role="menuitem" className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-bold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40" onClick={() => choose(onManageImages)}>Gestionar imágenes</button><button type="button" role="menuitem" className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-bold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40" onClick={() => { setOpen(false); onManagePrice(); }}>Modificar precio</button></div>, document.body) : null}</div>;
 }
 
-function ProductImagesDialog({
-  product, presentationId, request, cache, onImagesChange, onGeneralImagesEdited, onClose,
-}: {
-  product: ProductDTO;
-  presentationId?: number;
-  request: RequestFn;
-  cache: Record<number, ProductImageDTO[]>;
-  onImagesChange: (id: number, images: ProductImageDTO[]) => void;
-  onGeneralImagesEdited: () => void;
-  onClose: () => void;
-}) {
-  const presentation = product.presentations.find((item) => item.id === presentationId);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => closeRef.current?.focus(), []);
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 sm:p-6" role="presentation"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={"Gestionar imágenes de " + product.name}
-        className="flex h-dvh w-full max-w-6xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-2xl sm:border sm:border-pw-line">
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-pw-line px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 className="text-lg font-extrabold text-pw-ink sm:text-xl">Gestionar imágenes</h2>
-            <p className="mt-1 break-words text-sm text-pw-muted">{product.name}{presentation ? " · " + text(presentation.name) : ""}</p>
-          </div>
-          <button ref={closeRef} type="button" aria-label="Cerrar gestión de imágenes"
-            onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-lg border border-pw-line text-xl text-pw-ink hover:bg-pw-canvas">×</button>
-        </header>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-pw-canvas p-3 sm:space-y-5 sm:p-6">
-          {!presentation ? <ProductPresentationImages key={product.id + "-general"} request={request} productId={product.id} presentationId={null} presentationName="Producto" onImagesEdited={onGeneralImagesEdited} /> : null}
-          {(presentation ? [presentation] : product.presentations).map((presentation) => <ProductPresentationImages key={presentation.id} request={request} productId={product.id} presentationId={presentation.id} presentationName={text(presentation.name)} initialImages={cache[presentation.id]} onImagesChange={onImagesChange} />)}
-        </div>
-      </div>
-    </div>
-  );
-}
 function editableSalePrice(target: { presentations: Presentation[] }) {
   const values = target.presentations.flatMap((presentation) => presentation.sizes.map((variant) => variant.discountedSalePrice ?? variant.salePrice));
   return values.length > 0 && values.every((value) => value === values[0]) ? String(values[0]) : "";
@@ -207,24 +196,59 @@ function PriceDialog({ target, request, onSaved, onClose }: { target: { product:
 function VariantTable({ product, presentation, onMovement, label }: { product: ProductDTO; presentation: Presentation; onMovement: (product: ProductDTO, presentation: Presentation, variant: Variant) => void; label?: string }) {
   return <div className="w-full overflow-x-auto rounded-lg border border-pw-line"><table aria-label={"Variantes de " + (label ?? product.name)} className="w-full text-left text-sm"><thead className="bg-pw-brand-soft text-xs uppercase text-pw-muted"><tr>{["Presentación", "Talla", "Costo unitario", "Precio", "Disponible", "Reservado", "Acciones"].map((header, index) => <th key={header} className={"px-3 py-2.5 font-extrabold " + (index > 1 ? "text-center" : "")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{presentation.sizes.map((variant) => <tr key={variant.id}><td className="px-3 py-2.5 font-extrabold">{text(presentation.name)}</td><td className="px-3 py-2.5 font-extrabold">{text(variant.sizeName, "Sin definir")}</td><td className="px-3 py-2.5 text-center">{formatProductPrice(variant.unitCostNio)}</td><td className="px-3 py-2.5 text-center">{formatProductPrice(variant.discountedSalePrice ?? variant.salePrice)}</td><td className="px-3 py-2.5 text-center font-bold text-green-800">{variant.availableQuantity}</td><td className="px-3 py-2.5 text-center font-bold text-amber-800">{variant.reservedQuantity}</td><td className="px-3 py-2.5 text-center"><button type="button" aria-label={"Ver movimientos de " + text(presentation.name) + " · " + text(variant.sizeName, "Sin definir")} className="whitespace-nowrap rounded-lg border border-pw-line px-2.5 py-2 text-xs font-extrabold text-pw-ink" onClick={() => onMovement(product, presentation, variant)}>Ver movimientos</button></td></tr>)}</tbody></table></div>;
 }
-function ProductGrid({ products, group, cache, onVariants }: { products: ProductDTO[]; group: GroupMode; cache: Record<number, ProductImageDTO[]>; onVariants: (product: ProductDTO, presentation?: Presentation) => void }) {
-  const items = group === "product" ? products.map((product) => ({ product, presentation: undefined })) : products.flatMap((product) => product.presentations.map((presentation) => ({ product, presentation })));
-  return <section aria-label="Catálogo en cuadrícula" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">{items.map(({ product, presentation }) => <GridCard key={presentation ? String(product.id) + "-" + presentation.id : product.id} product={product} presentation={presentation} cache={cache} onVariants={onVariants} />)}</section>;
+type GridProps = ProductActions & {
+  cache: Record<number, ProductImageDTO[]>;
+  onVariants: (product: ProductDTO, presentation?: Presentation) => void;
+};
+
+function ProductGrid({ products, group, ...cardProps }: GridProps & { products: ProductDTO[]; group: GroupMode }) {
+  const items = group === "product" ? products.map(product => ({ product, presentation: undefined }))
+    : products.flatMap(product => product.presentations.map(presentation => ({ product, presentation })));
+  return <section aria-label="Catálogo en cuadrícula" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+    {items.map(({ product, presentation }) => <GridCard key={presentation ? product.id + "-" + presentation.id : product.id}
+      product={product} presentation={presentation} {...cardProps} />)}
+  </section>;
 }
-function GridCard({ product, presentation, cache, onVariants }: { product: ProductDTO; presentation?: Presentation; cache: Record<number, ProductImageDTO[]>; onVariants: (product: ProductDTO, presentation?: Presentation) => void }) {
-  const presentationName = presentation?.name?.trim(); const accessibleTitle = presentation ? presentationName || `${product.name} · ${product.code}` : product.name; const item = presentation ? { ...product, presentations: [presentation] } : product; const lowest = lowestPrice(item);
+
+function GridCard({ product, presentation, cache, onVariants, onViewPhotos, onProductMovement, onManageImages, onManagePrice }:
+  GridProps & { product: ProductDTO; presentation?: Presentation }) {
+  const presentationName = presentation?.name?.trim();
+  const label = ["Código " + product.code, presentationName].filter(Boolean).join(" · ");
+  const item = presentation ? { ...product, presentations: [presentation] } : product;
+  const lowest = lowestPrice(item);
   const displayPrice = lowest ? formatProductPrice(lowest.current) : "Sin precio";
   const regularPrice = lowest && lowest.regular > lowest.current ? formatProductPrice(lowest.regular) : null;
-  const title = `${product.code} - ${displayPrice}`; const image = presentation ? cache[presentation.id]?.find((current) => current.isPrimary)?.thumbnailUrl ?? presentation.primaryImageUrl : imageFor(product, cache); const availableSizes = [...new Set(item.presentations.flatMap((current) => current.sizes.filter((size) => size.availableQuantity > 0).map((size) => size.sizeName?.trim() || "Talla única")))];
-  return <article aria-label={"Producto " + accessibleTitle} className="group overflow-hidden rounded-xl border border-pw-line bg-white shadow-sm"><button type="button" aria-label={"Ver variantes de " + accessibleTitle} className="relative block aspect-[4/5] w-full cursor-pointer bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pw-brand" onClick={() => onVariants(product, presentation)}><ProductImage src={image} alt={"Imagen de " + accessibleTitle} className="h-full w-full rounded-none" fit="contain" /><span className="absolute right-2 top-2 rounded-full bg-white/95 px-2 py-1 text-[0.6875rem] font-extrabold text-pw-brand-deep shadow-sm">{productAvailabilityLabel(productAvailability(item))}</span></button><div className="p-2.5"><h3 className="truncate text-sm font-extrabold text-pw-ink" title={title}>{product.code} <span className="text-pw-muted">-</span> <span className="text-pw-brand-deep">{displayPrice}</span></h3>
-      {regularPrice ? (
-        <p className="text-xs text-pw-muted">
-          <span className="sr-only">Precio normal: </span>
-          <s>{regularPrice}</s>
-        </p>
-      ) : null}
-      {presentationName ? <p className="truncate text-xs text-pw-ink" title={presentationName}>{presentationName}</p> : null}<p className="mt-0.5 text-xs font-medium leading-snug text-pw-ink" title={availableSizes.join(" · ")}>Tallas: {availableSizes.length ? availableSizes.join(" · ") : "Sin disponibilidad"}</p></div></article>;
+  const { cover, coverImage } = productCover(product, cache, presentation);
+  const availableSizes = [...new Set(item.presentations.flatMap(current =>
+    current.sizes.filter(size => size.availableQuantity > 0).map(size => size.sizeName?.trim() || "Talla única")))];
+  const state = productAvailability(item);
+
+  return <article aria-label={label} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-pw-line bg-white shadow-sm">
+    <button type="button" aria-label={"Ver fotos de " + label}
+      className="relative block aspect-[4/5] w-full cursor-zoom-in bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pw-brand"
+      onClick={() => onViewPhotos({ product, presentationId: presentation?.id, cover, coverImage })}>
+      <ProductImage src={cover} alt="" className="h-full w-full rounded-none" fit="contain" />
+      <span className="absolute left-2 top-2"><StatusBadge tone={productAvailabilityTone(state)}>{productAvailabilityLabel(state)}</StatusBadge></span>
+    </button>
+    <div className="flex flex-1 flex-col gap-2 p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <h3 className="text-sm font-extrabold text-pw-ink">{product.code}</h3>
+        <span className="text-sm font-extrabold text-pw-brand-deep">{displayPrice}</span>
+      </div>
+      {regularPrice && <p className="text-xs text-pw-muted"><span className="sr-only">Precio normal </span><s>{regularPrice}</s></p>}
+      {presentationName && <p className="truncate text-sm text-pw-ink" title={presentationName}>{presentationName}</p>}
+      <p className="text-xs text-pw-muted">Tallas {availableSizes.length ? availableSizes.join(" · ") : "sin disponibilidad"}</p>
+      <div className="mt-auto flex items-center gap-1.5 border-t border-pw-line pt-2">
+        <button type="button" aria-label={"Ver variantes de " + label}
+          className="min-h-10 min-w-0 flex-1 rounded-lg border border-pw-line px-1 text-xs font-extrabold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"
+          onClick={() => onVariants(product, presentation)}>Ver variantes</button>
+        <ProductActionsMenu product={product} onMovements={onProductMovement} onManageImages={() => onManageImages(product, presentation)}
+          onManagePrice={() => onManagePrice(product, presentation)} />
+      </div>
+    </div>
+  </article>;
 }
+
 function VariantsDialog({ item, request, onColorSaved, onManageImages, onClose, onMovement }: {
   request: RequestFn; onColorSaved: (productId: number, presentationId: number, colorId: number | null) => void; item: { product: ProductDTO; presentation?: Presentation }; onManageImages: () => void; onClose: () => void; onMovement: (product: ProductDTO, presentation: Presentation, variant: Variant) => void }) {
   const ref = useRef<HTMLButtonElement>(null); const presentations = item.presentation ? [item.presentation] : item.product.presentations; useEffect(() => ref.current?.focus(), []);

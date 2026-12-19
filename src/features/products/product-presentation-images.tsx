@@ -19,6 +19,8 @@ type ProductPresentationImagesProps = {
   presentationName: string;
   initialImages?: ProductImageDTO[];
   onImagesEdited?: () => void;
+  onGeneralImagesChange?: (images: ProductImageDTO[]) => void;
+  showImageZoom?: boolean;
   onImagesChange?: (presentationId: number, images: ProductImageDTO[]) => void;
   onPrimaryImageChange?: (
     presentationId: number,
@@ -33,6 +35,8 @@ export function ProductPresentationImages({
   presentationName,
   initialImages,
   onImagesEdited,
+  onGeneralImagesChange,
+  showImageZoom = true,
   onImagesChange,
   onPrimaryImageChange,
 }: ProductPresentationImagesProps) {
@@ -57,9 +61,11 @@ export function ProductPresentationImages({
           presentationId,
           nextImages.find((image) => image.isPrimary) ?? null,
         );
+      } else {
+        onGeneralImagesChange?.(nextImages);
       }
     },
-    [onImagesChange, onPrimaryImageChange, presentationId],
+    [onGeneralImagesChange, onImagesChange, onPrimaryImageChange, presentationId],
   );
 
   const loadImages = useCallback(
@@ -254,7 +260,7 @@ export function ProductPresentationImages({
           </p>
         ) : null}
         {!isLoading && images.length > 0 ? (
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
+          <div className={"mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4" + (showImageZoom ? " md:grid-cols-4 xl:grid-cols-5" : "")}>
             {images.map((image, index) => {
               const imageLabel = image.isPrimary
                 ? presentationName + " — imagen principal"
@@ -264,14 +270,15 @@ export function ProductPresentationImages({
                   className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-pw-line bg-white"
                   key={image.id}
                 >
-                  <ZoomableImage
+                  {showImageZoom ? <ZoomableImage
                     name={imageLabel}
                     thumbnailAlt={imageLabel}
                     className="aspect-[4/5] w-full bg-pw-canvas focus-visible:-outline-offset-2"
                     src={image.thumbnailUrl}
                     previewSrc={image.webUrl || image.thumbnailUrl}
                     showPreviewLabel
-                  />
+                  /> : <img src={image.thumbnailUrl} alt={imageLabel} loading="lazy"
+                    className="aspect-[4/5] w-full bg-pw-canvas object-cover" />}
                   <figcaption className="flex flex-1 flex-col gap-1 p-1.5 sm:p-2">
                     {image.isPrimary ? (
                       <div className="flex min-h-11 items-center justify-center">
