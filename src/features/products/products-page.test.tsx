@@ -149,7 +149,7 @@ describe("ProductsPage", () => {
     const user = userEvent.setup();
     const order = await screen.findByRole("button", { name: "Ordenar código" });
     await user.click(order);
-    within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: menor a mayor" }).focus();
+    within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Menor a mayor" }).focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=false"));
     expect(order).toHaveFocus();
@@ -166,12 +166,12 @@ describe("ProductsPage", () => {
     renderProducts();
     const user = userEvent.setup();
     const order = await screen.findByRole("button", { name: "Ordenar código" });
-    expect(order).toHaveTextContent("Código: mayor a menor");
+    expect(order).toHaveTextContent("Mayor a menor");
     expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true");
     await user.click(order);
-    await user.click(within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Código: menor a mayor" }));
+    await user.click(within(screen.getByRole("listbox", { name: "Ordenar código" })).getByRole("option", { name: "Menor a mayor" }));
     await waitFor(() => expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=false"));
-    expect(order).toHaveTextContent("Código: menor a mayor");
+    expect(order).toHaveTextContent("Menor a mayor");
   });
 
   it("renders a product with presentation count and stock totals", async () => {
@@ -186,8 +186,8 @@ describe("ProductsPage", () => {
     renderProducts();
 
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    expect(await screen.findByText("Vestido satinado")).toBeVisible();
-    expect(screen.getByText("1 presentación")).toBeVisible();
+    expect(await screen.findByText("1042", { exact: true })).toBeVisible();
+    expect(screen.queryByText("1 presentación")).not.toBeInTheDocument();
     expect(screen.getByText("3")).toBeVisible();
     expect(screen.getByRole("button", { name: "Disponibilidad" })).toHaveTextContent("Disponible");
   });
@@ -204,7 +204,7 @@ describe("ProductsPage", () => {
     renderProducts();
 
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     expect(screen.getByRole("button", { name: "Disponibilidad" })).toHaveTextContent("Disponible");
     expect(auth.request).toHaveBeenCalledWith("/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true");
   });
@@ -221,7 +221,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Disponibilidad" }));
     await user.click(screen.getAllByRole("option", { name: "Todos" }).find((option) => option.tagName === "BUTTON")!);
 
@@ -279,23 +279,23 @@ describe("ProductsPage", () => {
     renderProducts();
 
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
-    expect(screen.getByRole("columnheader", { name: /C.digo/ })).toBeVisible();
-    expect(screen.getByRole("table", { name: /Productos agrupados/ })).toHaveClass("table-fixed", "min-w-[1100px]");
-    expect(screen.getByRole("columnheader", { name: /Categor/ })).toBeVisible();
-    expect(screen.getByRole("columnheader", { name: /Subcategor/ })).toBeVisible();
-    expect(screen.getByRole("cell", { name: /Vestido satinado.*VSAT-CRL/ })).toBeVisible();
-    expect(screen.getByRole("cell", { name: "Vestidos" })).toBeVisible();
-    expect(screen.getByRole("cell", { name: "Vestidos de noche" })).toBeVisible();
+    await screen.findByText("1042", { exact: true });
+    expect(screen.queryByRole("columnheader", { name: /C.digo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: /Productos agrupados/ })).toHaveClass("table-fixed", "min-w-[900px]");
+    expect(screen.queryByRole("columnheader", { name: /^Categoría$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Subcategor/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: /1042.*Vestidos de noche/ })).toBeVisible();
+    expect(screen.queryByRole("cell", { name: "Vestidos" })).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "C$520.00" })).toBeVisible();
     expect(screen.getByRole("columnheader", { name: /^Precio$/ })).toBeVisible();
     expect(screen.getByRole("table", { name: "Productos agrupados por producto, con sus presentaciones y disponibilidad." })).toHaveClass("w-full");
     expect(screen.queryByText(/Cada color se gestiona/)).not.toBeInTheDocument();
-    const productRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("Vestido satinado"))!;
+    const productRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("Vestidos de noche"))!;
     const productCells = productRow.querySelectorAll("td");
-    expect(productCells[1]).toHaveClass("text-center");
+    expect(productCells[2]).toHaveTextContent("M");
+    expect(productCells[3]).toHaveClass("text-center");
+    expect(productCells[4]).toHaveClass("text-center");
     expect(productCells[5]).toHaveClass("text-center");
-    expect(productCells[6]).toHaveClass("text-center");
-    expect(productCells[7]).toHaveClass("text-center");
   });
 
   it("muestra la cuadrícula por defecto y permite cambiar a tabla", async () => {
@@ -312,9 +312,9 @@ describe("ProductsPage", () => {
     expect(await screen.findByRole("button", { name: /Cuadr/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("region", { name: /Cat.*cuadr/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     expect(screen.getByRole("button", { name: "Tabla" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Tabla" })).toHaveClass("bg-white");
+    expect(screen.getByRole("button", { name: "Tabla" }).querySelector("svg")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Cuadr/ })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -420,7 +420,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
 
     await user.click(screen.getByRole("button", { name: "Categoría" }));
     expect(within(screen.getByRole("listbox", { name: "Categoría" })).getByRole("option", { name: "Vestidos" })).toBeVisible();
@@ -438,8 +438,8 @@ describe("ProductsPage", () => {
     });
     renderProducts();
     const user = userEvent.setup();
-    const group = await screen.findByRole("button", { name: "Agrupar por" });
-    expect(group).toHaveTextContent("Presentación");
+    const group = await screen.findByRole("group", { name: "Agrupar por" });
+    expect(within(group).getByRole("button", { name: "Presentación" })).toHaveAttribute("aria-pressed", "true");
     expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByText("C$1,250.00")).toBeVisible();
     expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).queryByText("Coral")).not.toBeInTheDocument();
     const variantsButton = within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" });
@@ -447,11 +447,10 @@ describe("ProductsPage", () => {
     await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cerrar variantes" }));
-    await user.click(group);
-    await user.click(within(screen.getByRole("listbox", { name: "Agrupar por" })).getByRole("option", { name: "Producto" }));
+    await user.click(within(screen.getByRole("group", { name: "Agrupar por" })).getByRole("button", { name: "Producto" }));
     expect(screen.getByRole("article", { name: "Código 1042" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Tabla" }));
-    expect(screen.getByText("Vestido satinado")).toBeVisible();
+    expect(screen.getByText("1042", { exact: true })).toBeVisible();
   });
 
   it("muestra tachado el precio normal de la variante que determina el precio de la tarjeta", async () => {
@@ -488,8 +487,7 @@ describe("ProductsPage", () => {
     });
     renderProducts();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Agrupar por" }));
-    await user.click(within(screen.getByRole("listbox", { name: "Agrupar por" })).getByRole("option", { name: "Presentación" }));
+    await user.click(within(await screen.findByRole("group", { name: "Agrupar por" })).getByRole("button", { name: "Presentación" }));
     const card = screen.getByRole("article", { name: "Código 1042" });
     expect(within(card).getByText("C$1,250.00")).toBeVisible();
     expect(within(card).queryByText("Sin nombre")).not.toBeInTheDocument();
@@ -545,7 +543,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.type(screen.getByRole("searchbox", { name: "Código o referencia" }), "1042");
 
     expect(auth.request.mock.calls.filter(([path]) => String(path).includes("&code=")).length).toBe(0);
@@ -610,9 +608,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    expect(screen.getAllByText("Vestido satinado")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Agrupar por" }));
-    await user.click(screen.getAllByRole("option", { name: /Presentaci.n/ }).find((option) => option.tagName === "BUTTON")!);
+    expect(screen.getAllByText("1042", { exact: true })).toHaveLength(2);
+    await user.click(within(await screen.findByRole("group", { name: "Agrupar por" })).getByRole("button", { name: "Presentación" }));
 
     expect(screen.getAllByRole("row")).toHaveLength(3);
     const rows = screen.getAllByRole("row");
@@ -640,7 +637,7 @@ describe("ProductsPage", () => {
     expect(dialog).toBeVisible();
   });
 
-  it("opens variants from the presentation count and returns to the grid", async () => {
+  it("opens variants from the table and returns to the grid", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -652,8 +649,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
-    const opener = screen.getByRole("button", { name: "1 presentación" });
+    await screen.findByText("1042", { exact: true });
+    const opener = screen.getByRole("button", { name: /Ver variantes de .*Vestido satinado/ });
     await user.click(opener);
     const detail = screen.getByRole("dialog", { name: "Variantes de Coral" });
     expect(detail.tagName).toBe("DIALOG");
@@ -681,7 +678,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Disponibilidad" }));
     const reservedOption = screen
       .getAllByRole("option", { name: "Reservado" })
@@ -720,7 +717,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Ver movimientos" }));
 
@@ -812,8 +809,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Producto final dos");
-    await user.click(screen.getByRole("button", { name: "Acciones de Producto final dos" }));
+    await user.click(await screen.findByRole("button", { name: "Acciones de Producto final dos" }));
 
     const lastMenu = screen.getByRole("menu", { name: "Acciones de Producto final dos" });
     expect(lastMenu).toHaveClass("fixed");
@@ -861,8 +857,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await user.click(screen.getByRole("button", { name: "Agrupar por" }));
-    await user.click(within(screen.getByRole("listbox", { name: "Agrupar por" })).getByRole("option", { name: "Producto" }));
+    await user.click(within(screen.getByRole("group", { name: "Agrupar por" })).getByRole("button", { name: "Producto" }));
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Modificar precio" }));
 
@@ -892,9 +887,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
-    await user.click(screen.getByRole("button", { name: "Agrupar por" }));
-    await user.click(screen.getAllByRole("option", { name: /Presentaci.n/ }).find((option) => option.tagName === "BUTTON")!);
+    await screen.findByText("1042", { exact: true });
+    await user.click(within(await screen.findByRole("group", { name: "Agrupar por" })).getByRole("button", { name: "Presentación" }));
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Modificar precio" }));
 
@@ -924,7 +918,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Categoría" }));
     await user.click(within(screen.getByRole("listbox", { name: "Categoría" })).getByRole("option", { name: "Vestidos" }));
     await user.click(screen.getByRole("button", { name: "Subcategoría" }));
@@ -947,7 +941,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
 
@@ -970,7 +964,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
     await screen.findByRole("img", { name: "Coral — imagen principal" });
@@ -1009,7 +1003,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await screen.findByText("Vestido satinado");
+    await screen.findByText("1042", { exact: true });
     await user.click(screen.getByRole("button", { name: "Acciones de Vestido satinado" }));
     await user.click(screen.getByRole("menuitem", { name: "Gestionar imágenes" }));
     await user.click(await screen.findByRole("button", { name: "Marcar como principal: Coral — imagen 2" }));
