@@ -318,6 +318,31 @@ describe("ProductsPage", () => {
     expect(screen.getByRole("button", { name: /Cuadr/ })).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("muestra el listado compacto y abre variantes en móvil", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      auth.request.mockImplementation((path: string) =>
+        jsonResponse(path.startsWith("/api/v1/products?") ? paginated() : []));
+      renderProducts();
+      await user.click(await screen.findByRole("button", { name: "Tabla" }));
+
+      const listing = screen.getByRole("list", { name: "Listado de productos" });
+      expect(screen.queryByRole("table", { name: /Productos agrupados/ })).not.toBeInTheDocument();
+      const row = within(listing).getByRole("listitem");
+      expect(row).toHaveTextContent("C$1,250.00");
+      expect(row).toHaveTextContent("Costo C$520.00");
+      expect(row).toHaveTextContent("Tallas: M");
+      expect(row).toHaveTextContent("3 disponibles");
+      await user.click(within(row).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" }));
+      expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens the variants dialog from the table without expanding the row", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {

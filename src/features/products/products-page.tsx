@@ -1,6 +1,6 @@
 import { CatalogPublicationDialog, type CatalogPublicationTarget } from "./catalog-publication-dialog";
 import { NewCollectionEditor } from "./new-collection-editor";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/auth-provider";
@@ -162,21 +162,21 @@ export function ProductsPage() {
           <strong className="font-extrabold tabular-nums text-pw-ink">{products.totalCount} {products.totalCount === 1 ? "producto" : "productos"}</strong>
           {" en el catálogo"}
         </p>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
-          <div className="w-44 shrink-0">
+        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:w-auto md:flex-wrap md:gap-2.5">
+          <div className="min-w-0 max-[360px]:col-span-2 md:w-44 md:shrink-0">
             <SelectControl aria-label="Ordenar código" id="product-order" value={filters.codeDescending ? "desc" : "asc"}
               options={[{ value: "asc", label: "Menor a mayor" }, { value: "desc", label: "Mayor a menor" }]}
               onChange={event => update({ ...filters, codeDescending: event.target.value === "desc", page: 1 })} />
           </div>
           <div role="group" aria-label="Agrupar por"
-            className="inline-flex shrink-0 gap-0.5 rounded-xl border border-pw-line bg-pw-canvas p-0.5">
+            className="inline-flex shrink-0 gap-0.5 rounded-xl border border-pw-line bg-pw-canvas p-0.5 max-[360px]:col-span-2">
             {([{ value: "product", label: "Producto" }, { value: "presentation", label: "Presentación" }] as const).map(option =>
               <button key={option.value} type="button" aria-pressed={group === option.value}
-                className="min-h-11 rounded-lg border border-transparent px-2.5 text-xs font-bold text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep sm:px-3"
+                className="min-h-11 flex-1 rounded-lg border border-transparent px-2.5 text-xs font-bold text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep sm:px-3"
                 onClick={() => setGroup(option.value)}>{option.label}</button>)}
           </div>
           <ProductViewSwitcher view={view} onChange={setView} />
-          <label className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-pw-line bg-pw-surface px-2.5 text-xs font-bold text-pw-muted" htmlFor="products-page-size">
+          <label className="flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-lg border border-pw-line bg-pw-surface px-2.5 text-xs font-bold text-pw-muted" htmlFor="products-page-size">
             Por página
             <input aria-label="Productos por página" id="products-page-size" type="number" min={1} max={100} step={1}
               inputMode="numeric" value={pageSizeDraft} onChange={event => setPageSizeDraft(event.target.value)} onBlur={applyPageSize}
@@ -226,7 +226,7 @@ function ProductViewSwitcher({ view, onChange }: {
     className="inline-flex shrink-0 gap-0.5 rounded-xl border border-pw-line bg-pw-canvas p-0.5">
     {options.map(option => <button key={option.value} type="button" aria-label={option.label} title={option.label}
       aria-pressed={view === option.value}
-      className="grid size-11 place-items-center rounded-lg border border-transparent text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep"
+      className="grid size-11 place-items-center rounded-lg border border-transparent max-md:w-auto max-md:flex-1 text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep"
       onClick={() => onChange(option.value)}>
       <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={option.path} /></svg>
@@ -244,14 +244,78 @@ function productSizeNames(product: ProductDTO, availableOnly = false) {
   return sizes.map(size => isNumericSize(size) ? numericSizes[numericIndex++] : size);
 }
 
-function ProductsTable({ products, cache, group, onVariants, onCatalogPublication, onProductMovement, onManageImages, onManagePrice, onViewPhotos }: ProductActions & {
+type ProductListingProps = ProductActions & {
   products: ProductDTO[];
   cache: Record<number, ProductImageDTO[]>;
   group: GroupMode;
-}) {
+};
+
+const compactProductsQuery = "(max-width: 767px)";
+
+function subscribeToCompactProducts(callback: () => void) {
+  const media = window.matchMedia?.(compactProductsQuery);
+  media?.addEventListener("change", callback);
+  return () => media?.removeEventListener("change", callback);
+}
+
+function isCompactProductsViewport() {
+  return window.matchMedia?.(compactProductsQuery).matches ?? false;
+}
+
+function ProductsTable({ products, cache, group, ...actions }: ProductListingProps) {
+  const compact = useSyncExternalStore(subscribeToCompactProducts, isCompactProductsViewport, () => false);
+  const { onVariants, onCatalogPublication, onProductMovement, onManageImages, onManagePrice, onViewPhotos } = actions;
   const rows = group === "presentation"
     ? products.flatMap(product => product.presentations.map(presentation => ({ product, presentation })))
     : products.map(product => ({ product, presentation: undefined }));
+
+  if (compact) {
+    return <ul aria-label="Listado de productos" className="divide-y divide-pw-line overflow-hidden rounded-xl border border-pw-line bg-pw-surface text-pw-ink">
+      {rows.map(({ product, presentation }) => {
+        const item = presentation ? { ...product, presentations: [presentation] } : product;
+        const available = productTotals(item).available;
+        const cost = averageUnitCost(item.presentations.flatMap(entry => entry.sizes));
+        const names = item.presentations.map(entry => entry.name?.trim()).filter(Boolean).join(" · ");
+        const sizes = productSizeNames(item).join(" · ");
+        const { cover, coverImage } = productCover(product, cache, presentation);
+        const label = "Código " + product.code + (presentation?.name ? " · " + presentation.name : "");
+        return <li key={presentation ? `${product.id}-${presentation.id}` : product.id}
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-3 py-3">
+          <button type="button" aria-label={"Ver fotos de " + label} aria-haspopup="dialog"
+            className="h-16 w-13 shrink-0 cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-pw-brand"
+            onClick={() => onViewPhotos({ product, presentationId: presentation?.id, cover, coverImage })}>
+            <ProductImage src={cover} alt="" className="h-full w-full" />
+          </button>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5">
+            <div className="min-w-0 leading-tight">
+              <strong className="text-xl font-black tracking-tight tabular-nums text-pw-ink">{product.code}</strong>
+              {(names || product.subcategoryName) && <p className="mt-1 wrap-break-word text-xs text-pw-muted">{names || product.subcategoryName}</p>}
+            </div>
+            <div className="text-right tabular-nums">
+              <p className="whitespace-nowrap text-sm font-extrabold text-pw-ink">{price(item)}</p>
+              <p className="mt-0.5 whitespace-nowrap text-xs text-pw-muted">Costo {cost === null ? "—" : formatProductPrice(cost)}</p>
+            </div>
+            <p className="col-span-2 wrap-break-word text-sm font-semibold">
+              <span className="sr-only">Tallas: </span>{sizes || "Sin tallas"}
+            </p>
+          </div>
+          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-pw-line pt-2">
+            <span className="rounded-md bg-pw-canvas px-2 py-1 text-xs font-semibold tabular-nums text-pw-muted">
+              <strong className="text-sm font-extrabold text-pw-ink">{available}</strong> {available === 1 ? "disponible" : "disponibles"}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button type="button" aria-label={"Ver variantes de " + label} aria-haspopup="dialog"
+                className="min-h-11 whitespace-nowrap rounded-lg border border-pw-line px-3 text-xs font-bold hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-pw-brand"
+                onClick={() => onVariants(product, presentation)}>Ver variantes</button>
+              <ProductActionsMenu product={product} onCatalogPublication={onCatalogPublication}
+                onMovements={() => onProductMovement(product, presentation)} onManageImages={() => onManageImages(product, presentation)}
+                onManagePrice={() => onManagePrice(product, presentation)} />
+            </div>
+          </div>
+        </li>;
+      })}
+    </ul>;
+  }
 
   return <div className="overflow-x-auto rounded-2xl border border-pw-line bg-pw-surface text-pw-ink [scrollbar-color:var(--color-pw-line)_var(--color-pw-canvas)] focus-visible:outline-2 focus-visible:outline-pw-brand"
     role="region" aria-label="Listado de productos" tabIndex={0}>
@@ -375,59 +439,59 @@ function PriceDialog({ target, request, onSaved, onClose }: { target: { product:
     }
   };
   return (
-    <div className="fixed inset-0 z-[60] grid items-end justify-items-center bg-black/55 p-2 sm:place-items-center sm:p-5"
+    <div className="fixed inset-0 z-[60] grid grid-cols-1 items-end justify-items-center bg-black/55 p-2 sm:place-items-center sm:p-5"
       role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="product-price-title"
-        className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-pw-line bg-white shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
-        <header className="flex items-center justify-between gap-4 border-b border-pw-line px-5 py-4 sm:px-6">
+        className="flex max-h-[calc(100dvh-1rem)] w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-2xl border border-pw-line bg-pw-surface shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-pw-line px-4 py-2.5 sm:px-6 sm:py-4">
           <h2 id="product-price-title" className="text-xl font-extrabold text-pw-ink">Modificar precio</h2>
           <button ref={closeRef} type="button" aria-label="Cerrar modificación de precio" onClick={onClose}
             className="grid size-11 shrink-0 place-items-center rounded-xl border border-pw-line text-xl text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand">×</button>
         </header>
-        <form onSubmit={save}>
-          <div className="space-y-5 px-5 py-5 sm:px-6">
+        <form onSubmit={save} className="flex min-h-0 min-w-0 flex-col">
+          <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
             <div className="flex items-center gap-3 rounded-xl border border-pw-line bg-pw-canvas p-3">
               <ProductImage alt={"Imagen de " + target.product.name}
                 src={target.presentation?.primaryImageUrl ?? target.product.primaryImageUrl}
-                className="size-14 shrink-0" />
+                className="size-11 shrink-0 sm:size-14" />
               <div className="min-w-0 space-y-1">
                 <p className="text-xs font-bold text-pw-muted">Código {target.product.code}</p>
                 <p className="break-words text-sm font-extrabold text-pw-ink">{scopeLabel}</p>
                 <p className="text-sm text-pw-muted">Se actualizarán {variantCount} {variantCount === 1 ? "variante" : "variantes"}.</p>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <dl className="min-w-0">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              <dl className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-lg border border-pw-line px-3 py-2.5 sm:block sm:border-0 sm:p-0">
                 <dt className="text-sm font-extrabold text-pw-ink">Precio actual</dt>
-                <dd className="mt-2 flex min-h-16 items-center rounded-xl border border-pw-line px-4 text-base font-extrabold tabular-nums text-pw-muted">
+                <dd className="min-w-0 text-right text-sm font-extrabold tabular-nums text-pw-muted sm:mt-2 sm:flex sm:min-h-16 sm:items-center sm:rounded-xl sm:border sm:border-pw-line sm:px-4 sm:text-left sm:text-base">
                   {currentPriceLabel}
                 </dd>
               </dl>
-              <div>
+              <div className="min-w-0">
                 <label htmlFor="product-price" className="text-sm font-extrabold text-pw-ink">Nuevo precio</label>
-                <div className="mt-2 flex min-h-16 items-center gap-3 rounded-xl border border-pw-line bg-pw-canvas px-4 focus-within:border-pw-brand focus-within:ring-2 focus-within:ring-pw-brand/25">
+                <div className="mt-1.5 flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-pw-line bg-pw-canvas px-3 sm:mt-2 sm:min-h-16 sm:gap-3 sm:px-4 focus-within:border-pw-brand focus-within:ring-2 focus-within:ring-pw-brand/25">
                   <span aria-hidden="true" className="border-r border-pw-line pr-3 text-sm font-extrabold text-pw-muted">C$</span>
                   <input id="product-price" type="number" inputMode="decimal" min="0.01" step="0.01" value={value}
                     disabled={saving} aria-invalid={error ? true : undefined} aria-describedby={error ? "product-price-error" : undefined}
                     onChange={(event) => { setValue(event.target.value); setError(null); }}
-                    className="min-h-14 min-w-0 flex-1 bg-transparent text-2xl font-extrabold tabular-nums text-pw-ink outline-none" />
+                    className="min-h-11 w-0 min-w-0 flex-1 bg-transparent text-xl sm:min-h-14 sm:text-2xl font-extrabold tabular-nums text-pw-ink outline-none" />
                 </div>
                 {value === "" && !error && <p className="mt-2 text-sm text-pw-muted">Las variantes tienen precios distintos. Define el nuevo precio para todas.</p>}
                 {error && <p id="product-price-error" role="alert" className="mt-2 text-sm font-semibold text-pw-brand-deep">{error}</p>}
               </div>
             </div>
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-pw-line bg-pw-canvas p-3 sm:p-4">
+              <div>
+                <dt className="text-xs font-bold text-pw-muted">Costo promedio por unidad</dt>
+                <dd className="mt-1 text-sm font-extrabold tabular-nums text-pw-ink">{averageCost === null ? "Sin datos" : formatProductPrice(averageCost)}</dd>
+              </div>
+              <div className="border-l border-pw-line pl-3">
+                <dt className="text-xs font-bold text-pw-muted">Ganancia bruta por unidad</dt>
+                <dd className={"mt-1 text-sm font-extrabold tabular-nums " + (profit !== null && profit < 0 ? "text-pw-brand-deep" : "text-pw-ink")}>{profit === null ? "—" : formatProductPrice(profit)}</dd>
+              </div>
+            </dl>
           </div>
-          <dl className="mx-5 mb-5 grid grid-cols-2 gap-3 rounded-xl border border-pw-line bg-pw-canvas p-3 sm:mx-6 sm:p-4">
-            <div>
-              <dt className="text-xs font-bold text-pw-muted">Costo promedio por unidad</dt>
-              <dd className="mt-1 text-sm font-extrabold tabular-nums text-pw-ink">{averageCost === null ? "Sin datos" : formatProductPrice(averageCost)}</dd>
-            </div>
-            <div className="border-l border-pw-line pl-3">
-              <dt className="text-xs font-bold text-pw-muted">Ganancia bruta por unidad</dt>
-              <dd className={"mt-1 text-sm font-extrabold tabular-nums " + (profit !== null && profit < 0 ? "text-pw-brand-deep" : "text-pw-ink")}>{profit === null ? "—" : formatProductPrice(profit)}</dd>
-            </div>
-          </dl>
-          <footer className="flex flex-wrap justify-end gap-2 border-t border-pw-line px-5 py-4 sm:px-6">
+          <footer className="grid shrink-0 grid-cols-2 gap-2 border-t border-pw-line bg-pw-surface px-4 py-3 sm:flex sm:justify-end sm:px-6 sm:py-4">
             <button type="button" className="min-h-11 flex-1 rounded-xl border border-pw-line px-4 text-sm font-extrabold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand sm:flex-none"
               onClick={onClose}>Cancelar</button>
             <button type="submit" className="min-h-11 flex-1 rounded-xl bg-pw-brand px-4 text-sm font-extrabold text-white focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-60 sm:flex-none"
