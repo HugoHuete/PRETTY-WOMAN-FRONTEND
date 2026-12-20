@@ -160,6 +160,21 @@ function DetailRoute() {
 afterEach(() => auth.request.mockReset());
 
 describe("PurchaseOrderDetailPage", () => {
+  it("puede retirar todos los productos de la orden del catálogo", async () => {
+    const user = userEvent.setup();
+    auth.request.mockImplementation((path: string) => {
+      if (path === "/api/v1/orders/48/catalog-publication") return Promise.resolve(new Response(null, { status: 204 }));
+      return jsonResponse(path === "/api/v1/orders/48" ? orderFixture : []);
+    });
+    renderDetail();
+    await user.click(await screen.findByRole("button", { name: "Retirar todos del catálogo" }));
+    const dialog = screen.getByRole("dialog", { name: /Retirar del catálogo/ });
+    await user.click(within(dialog).getByRole("button", { name: "Retirar del catálogo" }));
+    expect(await screen.findByText("Productos de la orden retirados del catálogo.")).toBeVisible();
+    expect(auth.request).toHaveBeenCalledWith("/api/v1/orders/48/catalog-publication",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ isPublishedInCatalog: false }) }));
+  });
+
   it("places the single detail title and working back link in the shell header", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) =>

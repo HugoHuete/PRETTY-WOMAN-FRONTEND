@@ -40,6 +40,7 @@ export type ProductDTO = {
   supplierProductCode: string;
   code: number;
   name: string;
+  isPublishedInCatalog?: boolean;
   subcategoryId: number;
   subcategoryName: string | null;
   categoryId: number | null;

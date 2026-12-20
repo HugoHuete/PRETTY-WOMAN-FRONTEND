@@ -1,3 +1,4 @@
+import { CatalogPublicationDialog, type CatalogPublicationTarget } from "../products/catalog-publication-dialog";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/auth-provider";
@@ -213,6 +214,8 @@ export function PurchaseOrderDetailPage() {
   const { setAction, setHeading } = usePageActions();
   const navigate = useNavigate();
   const [order, setOrder] = useState<OrderDTO | null>(null);
+  const [catalogPublication, setCatalogPublication] = useState<CatalogPublicationTarget | null>(null);
+  const [catalogNotice, setCatalogNotice] = useState<{ orderId: number; message: string } | null>(null);
   const [tracking, setTracking] = useState<OrderTrackingNumberDTO[] | null>(
     null,
   );
@@ -1085,9 +1088,16 @@ export function PurchaseOrderDetailPage() {
           className="rounded-xl border border-pw-line bg-white p-5"
           aria-labelledby="products-title"
         >
-          <h2 id="products-title" className="text-lg font-extrabold">
-            Productos de la orden
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="products-title" className="text-lg font-extrabold">Productos de la orden</h2>
+            {order.products.length > 0 && <div className="flex flex-wrap gap-2">
+              <button type="button" className="min-h-11 rounded-lg border border-pw-line px-3 text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"
+                onClick={() => setCatalogPublication({ kind: "orders", id: order.id, publish: true })}>Publicar todos en catálogo</button>
+              <button type="button" className="min-h-11 rounded-lg border border-pw-line px-3 text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"
+                onClick={() => setCatalogPublication({ kind: "orders", id: order.id, publish: false })}>Retirar todos del catálogo</button>
+            </div>}
+          </div>
+          {catalogNotice?.orderId === order.id && <p role="status" className="mt-2 text-sm font-semibold text-pw-brand-deep">{catalogNotice.message}</p>}
           <div className="mt-4 space-y-4">
             {order.products.length === 0 ? (
               <p className="text-sm text-pw-muted">
@@ -1767,6 +1777,14 @@ export function PurchaseOrderDetailPage() {
             {order.comments ?? "No hay comentario interno para esta orden."}
           </p>
         </section>
+
+        {catalogPublication?.id === order.id && <CatalogPublicationDialog target={catalogPublication} request={request}
+          onClose={() => setCatalogPublication(null)} onSaved={() => {
+            setCatalogNotice({ orderId: order.id, message: catalogPublication.publish
+              ? "Productos de la orden publicados en el catálogo."
+              : "Productos de la orden retirados del catálogo." });
+            setCatalogPublication(null);
+          }} />}
 
         <SupplierRefundDialog
           open={isRefundDialogOpen}

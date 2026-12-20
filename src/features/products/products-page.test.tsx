@@ -755,6 +755,26 @@ describe("ProductsPage", () => {
     expect(within(rows[1]).getByRole("link", { name: "Incidencia #8" })).toHaveAttribute("href", "/inventory/issues/8");
   });
 
+  it("permite publicar y retirar un producto desde las acciones de la cuadrícula", async () => {
+    const user = userEvent.setup();
+    auth.request.mockImplementation((path: string) => {
+      if (path.startsWith("/api/v1/products?")) return jsonResponse(paginated([product({ isPublishedInCatalog: false })]));
+      if (path === "/api/v1/products/42/catalog-publication") return Promise.resolve(new Response(null, { status: 204 }));
+      return jsonResponse([]);
+    });
+    renderProducts();
+    const actions = await screen.findByRole("button", { name: "Acciones de Vestido satinado" });
+    for (const [label, publish] of [["Publicar en catálogo", true], ["Retirar del catálogo", false]] as const) {
+      await user.click(actions);
+      await user.click(screen.getByRole("menuitem", { name: label }));
+      const dialog = screen.getByRole("dialog", { name: label });
+      await user.click(within(dialog).getByRole("button", { name: label }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(auth.request).toHaveBeenCalledWith("/api/v1/products/42/catalog-publication",
+        expect.objectContaining({ method: "PATCH", body: JSON.stringify({ isPublishedInCatalog: publish }) }));
+    }
+  });
+
   it("opens action menus upward for the last table rows", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
