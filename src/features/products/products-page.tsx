@@ -1,7 +1,7 @@
 import { NewCollectionEditor } from "./new-collection-editor";
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/auth-provider";
 import { usePageActions } from "../../shared/layout/page-actions-context";
 import { FilterBar } from "../../shared/ui/filter-bar";
@@ -11,14 +11,14 @@ import { SelectControl } from "../../shared/ui/select-control";
 import { StatusBadge } from "../../shared/ui/status-badge";
 import { useToast } from "../../shared/ui/toast-context";
 import { PresentationColorEditor } from "./presentation-color-editor";
-import { buildProductsPath, defaultProductFilters, formatProductPrice, productAvailability, productAvailabilityLabel, productAvailabilityTone, productPresentationLabel, productSizeCount, productTotals, type PaginatedProducts, type ProductCategory, type ProductDTO, type ProductFilters, type ProductImageDTO, type ProductInventoryMovementDTO, type ProductSize, type ProductSubcategory } from "./product-types";
+import { buildProductsPath, defaultProductFilters, formatProductPrice, productAvailability, productAvailabilityLabel, productAvailabilityTone, productPresentationLabel, productSizeCount, productTotals, type PaginatedProducts, type ProductCategory, type ProductDTO, type ProductFilters, type ProductImageDTO, type ProductInventoryHistoryDTO, type ProductInventoryMovementDTO, type ProductSize, type ProductSubcategory } from "./product-types";
 import { ProductPhotoGallery, type ProductPhotoTarget } from "./product-photo-gallery";
 import type { RequestFn } from "./product-images-api";
 
 type Presentation = ProductDTO["presentations"][number];
 type Variant = Presentation["sizes"][number];
 type ProductActions = {
-  onProductMovement: (product: ProductDTO) => void;
+  onProductMovement: (product: ProductDTO, presentation?: Presentation) => void;
   onManageImages: (product: ProductDTO, presentation?: Presentation) => void;
   onManagePrice: (product: ProductDTO, presentation?: Presentation) => void;
   onViewPhotos: (target: ProductPhotoTarget) => void;
@@ -64,13 +64,13 @@ function productCover(product: ProductDTO, cache: Record<number, ProductImageDTO
 }
 
 export function ProductsPage() {
-  const { request } = useAuth(); const { showToast } = useToast(); const { setAction, setHeading } = usePageActions();
+  const { request, session } = useAuth(); const { showToast } = useToast(); const { setAction, setHeading } = usePageActions();
   const [params, setParams] = useSearchParams(); const filters = useMemo(() => fromParams(params), [params]);
   const [products, setProducts] = useState<PaginatedProducts | null>(null); const [categories, setCategories] = useState<ProductCategory[]>([]); const [subcategories, setSubcategories] = useState<ProductSubcategory[]>([]); const [sizes, setSizes] = useState<ProductSize[]>([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState<ProductError | null>(null); const [retry, setRetry] = useState(0); const [expanded, setExpanded] = useState<string | null>(null); const [view, setView] = useState<"table" | "grid">("grid"); const [group, setGroup] = useState<GroupMode>("presentation"); const [cache, setCache] = useState<Record<number, ProductImageDTO[]>>({}); const [dialog, setDialog] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [movement, setMovement] = useState<{ product: ProductDTO; presentation?: Presentation; variant?: Variant } | null>(null); const [priceEditor, setPriceEditor] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [code, setCode] = useState(filters.code); const [pageSizeDraft, setPageSizeDraft] = useState(String(filters.pageSize)); const [exporting, setExporting] = useState(false); const requestId = useRef(0);
   const [gallery, setGallery] = useState<ProductPhotoTarget | null>(null);
   const productActions: ProductActions = {
-    onProductMovement: (product) => setMovement({ product }),
+    onProductMovement: (product, presentation) => setMovement({ product, presentation }),
     onManageImages: (product, presentation) => {
       const start = presentation ? undefined : null;
       setGallery({ product, presentationId: presentation?.id, startInManagement: true,
@@ -124,7 +124,7 @@ export function ProductsPage() {
     {!loading && !error && products?.totalCount === 0 ? <EmptyState title={activeFilters ? "No hay productos que coincidan" : "Aún no hay productos"} description="Prueba con otros filtros o restablece los valores." /> : null}
     {!error && products && products.totalCount > 0 ? <><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p aria-live="polite" className="text-sm text-pw-muted"><strong className="text-pw-ink">{products.totalCount} {products.totalCount === 1 ? "producto" : "productos"}</strong> en el catálogo</p><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap"><div className="w-full sm:w-44"><SelectControl aria-label="Ordenar código" id="product-order" value={filters.codeDescending ? "desc" : "asc"} options={[{ value: "asc", label: "Código: menor a mayor" }, { value: "desc", label: "Código: mayor a menor" }]} onChange={(event) => update({ ...filters, codeDescending: event.target.value === "desc", page: 1 })} /></div><div className="w-full sm:w-44"><SelectControl aria-label="Agrupar por" id="product-group" value={group} options={[{ value: "product", label: "Producto" }, { value: "presentation", label: "Presentación" }]} onChange={(event) => setGroup(event.target.value as GroupMode)} /></div><div aria-label="Vista" className="inline-flex min-h-11 shrink-0 rounded-lg border border-pw-line bg-pw-canvas p-1"><button type="button" aria-label="Tabla" aria-pressed={view === "table"} className={view === "table" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("table")}>Tabla</button><button type="button" aria-label="Cuadrícula" aria-pressed={view === "grid"} className={view === "grid" ? "rounded-md bg-white px-3 text-sm font-extrabold text-pw-brand-deep shadow-sm" : "rounded-md px-3 text-sm font-extrabold text-pw-muted"} onClick={() => setView("grid")}>Cuadrícula</button></div><label className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-pw-line bg-white px-3 text-xs font-extrabold text-pw-muted" htmlFor="products-page-size">Por página<input aria-label="Productos por página" id="products-page-size" type="number" min={1} max={100} step={1} inputMode="numeric" value={pageSizeDraft} onChange={(event) => setPageSizeDraft(event.target.value)} onBlur={applyPageSize} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="min-h-8 w-14 rounded-md border border-pw-line px-2 text-center text-sm font-bold text-pw-ink" /></label></div></div>{!loading ? <>{view === "table" ? <ProductsTable products={products.items} cache={cache} group={group} expanded={expanded} toggle={(rowKey) => setExpanded((old) => old === rowKey ? null : rowKey)} onMovement={(product, presentation, variant) => setMovement({ product, presentation, variant })} {...productActions} /> : <ProductGrid {...productActions} products={products.items} group={group} cache={cache} onVariants={(product, presentation) => setDialog({ product, presentation })} />}<Pagination page={products.page} totalPages={products.totalPages} onPageChange={(page) => update({ ...filters, page })} /></> : null}</> : null}
     {gallery && <ProductPhotoGallery target={gallery} request={request} onImagesChange={imagesChanged} onGeneralImagesEdited={() => setRetry(value => value + 1)} onClose={() => setGallery(null)} />}
-    {dialog && !gallery ? <VariantsDialog item={dialog} request={request} onColorSaved={colorSaved} onManageImages={() => productActions.onManageImages(dialog.product, dialog.presentation)} onClose={() => setDialog(null)} onMovement={(product, presentation, variant) => { setDialog(null); setMovement({ product, presentation, variant }); }} /> : null}{priceEditor ? <PriceDialog target={priceEditor} request={request} onSaved={() => { setPriceEditor(null); setRetry((value) => value + 1); showToast({ tone: "success", title: "Precio actualizado", detail: priceEditor.presentation ? "Se actualizó el precio de la presentación." : "Se actualizó el precio del producto." }); }} onClose={() => setPriceEditor(null)} /> : null}{movement ? <MovementsDialog request={request} product={movement.product} presentation={movement.presentation} variant={movement.variant} onClose={() => setMovement(null)} /> : null}
+    {dialog && !gallery ? <VariantsDialog item={dialog} request={request} onColorSaved={colorSaved} onManageImages={() => productActions.onManageImages(dialog.product, dialog.presentation)} onClose={() => setDialog(null)} onMovement={(product, presentation, variant) => { setDialog(null); setMovement({ product, presentation, variant }); }} /> : null}{priceEditor ? <PriceDialog target={priceEditor} request={request} onSaved={() => { setPriceEditor(null); setRetry((value) => value + 1); showToast({ tone: "success", title: "Precio actualizado", detail: priceEditor.presentation ? "Se actualizó el precio de la presentación." : "Se actualizó el precio del producto." }); }} onClose={() => setPriceEditor(null)} /> : null}{movement ? <MovementsDialog canViewOrders={session?.user.roles.includes("Admin") ?? false} request={request} product={movement.product} presentation={movement.presentation} variant={movement.variant} onClose={() => setMovement(null)} /> : null}
   </div>;
 }
 
@@ -141,7 +141,7 @@ function ProductsTable({ products, cache, group, expanded, toggle, onMovement, o
   return <div className="overflow-x-auto rounded-xl border border-pw-line bg-white"><table aria-label="Productos agrupados por producto, con sus presentaciones y disponibilidad." className="w-full min-w-[1100px] table-fixed border-collapse text-left text-sm"><caption className="sr-only">Productos agrupados por producto, con sus presentaciones y disponibilidad.</caption><colgroup><col className="w-[22%]" /><col className="w-[7%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[6%]" /><col className="w-[8%]" /><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[8%]" /></colgroup><thead className="bg-pw-brand-soft text-[0.8125rem] uppercase text-pw-ink"><tr>{["Producto", "Código", "Categoría", "Subcategoría", "Presentaciones", "Tallas", "Precio", "Disponible", "Estado", ""].map((header) => <th key={header} scope="col" className={"border-b border-pw-brand/35 px-4 py-3.5 font-extrabold " + (["Código", "Tallas", "Precio", "Disponible"].includes(header) ? "text-center " : "")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{tableProducts.map(({ original, product, rowKey }) => { const totals = productTotals(product); const state = productAvailability(product); const isExpanded = expanded === rowKey;
     const presentation = group === "presentation" ? product.presentations[0] : undefined;
     const { cover, coverImage } = productCover(product, cache, presentation);
-    return <Fragment key={rowKey}><tr key={rowKey}><td className="max-w-0 overflow-hidden px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><button aria-label={"Ver detalles de " + product.name} aria-expanded={isExpanded} aria-controls={"product-details-" + rowKey} title={isExpanded ? "Ocultar detalles" : "Ver detalles"} type="button" className="group grid h-9 w-9 shrink-0 place-items-center rounded-full border border-pw-line bg-pw-canvas text-pw-muted transition-colors hover:border-pw-brand hover:bg-pw-brand-soft hover:text-pw-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40 active:scale-95" onClick={() => toggle(rowKey)}><ChevronIcon expanded={isExpanded} /></button><button type="button" aria-label={"Ver fotos del código " + product.code} className="h-10 w-10 shrink-0 cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-pw-brand" onClick={() => onViewPhotos({ product: original, presentationId: presentation?.id, cover, coverImage })}><ProductImage src={cover} alt={"Imagen de " + product.name} className="h-10 w-10" /></button><span className="min-w-0 flex-1"><strong className="block max-w-[10rem] truncate" title={product.name}>{product.name}</strong><span className="block max-w-[10rem] truncate text-xs text-pw-muted" title={product.supplierProductCode}>{product.supplierProductCode}</span></span></div></td><td className="px-4 py-3 text-center font-semibold text-pw-muted">{product.code}</td><td className="px-4 py-3">{text(product.categoryName, "Sin categoría")}</td><td className="px-4 py-3">{text(product.subcategoryName, "Sin subcategoría")}</td><td className="px-4 py-3"><button type="button" className="font-extrabold text-pw-brand-deep underline underline-offset-2" onClick={() => toggle(rowKey)}>{productPresentationLabel(product.presentations.length)}</button><span className="mt-1 block truncate text-xs text-pw-muted">{product.presentations.map((p) => text(p.name)).join(" · ")}</span></td><td className="px-4 py-3 text-center">{productSizeCount(product)}</td><td className="px-4 py-3 text-center font-bold">{price(product)}</td><td className="px-4 py-3 text-center font-extrabold text-green-800">{totals.available}</td><td className="px-4 py-3"><StatusBadge tone={productAvailabilityTone(state)}>{productAvailabilityLabel(state)}</StatusBadge></td><td className="px-4 py-3"><ProductActionsMenu product={original} onMovements={onProductMovement} onManageImages={() => onManageImages(original, presentation)} onManagePrice={() => onManagePrice(original, presentation)} /></td></tr>{isExpanded ? <tr id={"product-details-" + rowKey} key={rowKey + "-details"}><td colSpan={10} className="px-5 py-4"><div className="w-full space-y-5">{product.presentations.map((presentation) => <div key={presentation.id}><VariantTable product={product} presentation={presentation} onMovement={onMovement} /></div>)}</div></td></tr> : null}</Fragment>; })}</tbody></table></div>;
+    return <Fragment key={rowKey}><tr key={rowKey}><td className="max-w-0 overflow-hidden px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><button aria-label={"Ver detalles de " + product.name} aria-expanded={isExpanded} aria-controls={"product-details-" + rowKey} title={isExpanded ? "Ocultar detalles" : "Ver detalles"} type="button" className="group grid h-9 w-9 shrink-0 place-items-center rounded-full border border-pw-line bg-pw-canvas text-pw-muted transition-colors hover:border-pw-brand hover:bg-pw-brand-soft hover:text-pw-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pw-brand/40 active:scale-95" onClick={() => toggle(rowKey)}><ChevronIcon expanded={isExpanded} /></button><button type="button" aria-label={"Ver fotos del código " + product.code} className="h-10 w-10 shrink-0 cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-pw-brand" onClick={() => onViewPhotos({ product: original, presentationId: presentation?.id, cover, coverImage })}><ProductImage src={cover} alt={"Imagen de " + product.name} className="h-10 w-10" /></button><span className="min-w-0 flex-1"><strong className="block max-w-[10rem] truncate" title={product.name}>{product.name}</strong><span className="block max-w-[10rem] truncate text-xs text-pw-muted" title={product.supplierProductCode}>{product.supplierProductCode}</span></span></div></td><td className="px-4 py-3 text-center font-semibold text-pw-muted">{product.code}</td><td className="px-4 py-3">{text(product.categoryName, "Sin categoría")}</td><td className="px-4 py-3">{text(product.subcategoryName, "Sin subcategoría")}</td><td className="px-4 py-3"><button type="button" className="font-extrabold text-pw-brand-deep underline underline-offset-2" onClick={() => toggle(rowKey)}>{productPresentationLabel(product.presentations.length)}</button><span className="mt-1 block truncate text-xs text-pw-muted">{product.presentations.map((p) => text(p.name)).join(" · ")}</span></td><td className="px-4 py-3 text-center">{productSizeCount(product)}</td><td className="px-4 py-3 text-center font-bold">{price(product)}</td><td className="px-4 py-3 text-center font-extrabold text-green-800">{totals.available}</td><td className="px-4 py-3"><StatusBadge tone={productAvailabilityTone(state)}>{productAvailabilityLabel(state)}</StatusBadge></td><td className="px-4 py-3"><ProductActionsMenu product={original} onMovements={() => onProductMovement(original, presentation)} onManageImages={() => onManageImages(original, presentation)} onManagePrice={() => onManagePrice(original, presentation)} /></td></tr>{isExpanded ? <tr id={"product-details-" + rowKey} key={rowKey + "-details"}><td colSpan={10} className="px-5 py-4"><div className="w-full space-y-5">{product.presentations.map((presentation) => <div key={presentation.id}><VariantTable product={product} presentation={presentation} onMovement={onMovement} /></div>)}</div></td></tr> : null}</Fragment>; })}</tbody></table></div>;
 }
 
 function ChevronIcon({ expanded }: { expanded: boolean }) {
@@ -316,7 +316,7 @@ function GridCard({ product, presentation, cache, onVariants, onViewPhotos, onPr
         <button type="button" aria-label={"Ver variantes de " + label}
           className="min-h-10 min-w-0 flex-1 rounded-lg border border-pw-line px-1 text-xs font-extrabold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"
           onClick={() => onVariants(product, presentation)}>Ver variantes</button>
-        <ProductActionsMenu product={product} onMovements={onProductMovement} onManageImages={() => onManageImages(product, presentation)}
+        <ProductActionsMenu product={product} onMovements={() => onProductMovement(product, presentation)} onManageImages={() => onManageImages(product, presentation)}
           onManagePrice={() => onManagePrice(product, presentation)} />
       </div>
     </div>
@@ -338,13 +338,190 @@ function VariantsDialog({ item, request, onColorSaved, onManageImages, onClose, 
     <VariantTable product={item.product} presentation={presentation} label={item.presentation ? text(item.presentation.name) : undefined} onMovement={onMovement} />
   </section>)}</div></div></div>;
 }
-const movementTypes: Record<string, string> = { PurchaseReceived: "Recepción de compra", PurchaseShortage: "Faltante de compra", PurchaseSurplus: "Sobrante de compra", Sale: "Venta", SaleCancelled: "Venta cancelada", Adjustment: "Ajuste", Return: "Devolución" };
-const buckets: Record<string, string> = { External: "Externo", Available: "Disponible", Reserved: "Reservado", Unavailable: "No disponible", Damaged: "Dañado" };
+const movementTypes: Record<string, string> = {
+  PurchaseReceived: "Recepción de compra", PurchaseShortage: "Faltante de compra", PurchaseSurplus: "Sobrante de compra",
+  Sale: "Venta", SaleCancelled: "Venta cancelada", CustomerReturn: "Devolución de cliente", Return: "Devolución",
+  IssueOpened: "Incidencia abierta", IssueReturnedToAvailable: "Incidencia devuelta a disponible",
+  IssueRemovedFromInventory: "Retiro por incidencia", ReservationCreated: "Reserva creada", ReservationReleased: "Reserva liberada",
+  ReservationConvertedToSale: "Reserva convertida en venta", SelectionSent: "Selección enviada",
+  SelectionConvertedToSale: "Selección convertida en venta", SelectionReturned: "Selección devuelta",
+  ExchangeReplacementReserved: "Prenda reservada para cambio", ExchangeReplacementDelivered: "Prenda entregada en cambio",
+  ExchangeReplacementReservationReleased: "Reserva de cambio liberada",
+  ExchangeReturnReceivedByAgency: "Devolución de cambio recibida por agencia",
+  ExchangeReturnMissing: "Prenda faltante en cambio", SelectionResolutionReversed: "Resolución de selección revertida",
+  Adjustment: "Ajuste", AdjustmentTransfer: "Ajuste de inventario",
+};
+const buckets: Record<string, string> = { External: "Externo", Available: "Disponible", Reserved: "Reservado", Unavailable: "No disponible", Damaged: "Dañado", OutOfInventory: "Fuera de inventario" };
 function translate(value: string | null | undefined, values: Record<string, string>) { return value ? values[value] ?? value : "—"; }
-function MovementsDialog({ request, product, presentation, variant, onClose }: { request: RequestFn; product: ProductDTO; presentation?: Presentation; variant?: Variant; onClose: () => void }) {
-  const [items, setItems] = useState<ProductInventoryMovementDTO[] | null>(null); const [error, setError] = useState<string | null>(null); const movementPath = variant ? "/api/v1/products/" + product.id + "/variants/" + variant.id + "/inventory-movements" : "/api/v1/products/" + product.id + "/inventory-movements";
-  useEffect(() => { let active = true; void request(movementPath).then(async (response) => { if (!response.ok) throw new Error(await detail(response, "No se pudieron cargar los movimientos.")); return response.json(); }).then((result) => { if (active) setItems(result as ProductInventoryMovementDTO[]); }).catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "No se pudieron cargar los movimientos."); }); return () => { active = false; }; }, [movementPath, request]);
-  const context = variant ? <><span><span className="mr-1 text-pw-muted">Presentación</span>{text(presentation?.name)}</span><span><span className="mr-1 text-pw-muted">Talla</span>{text(variant.sizeName, "Sin definir")}</span></> : <span><span className="mr-1 text-pw-muted">Producto</span>{product.name}</span>;
-  return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" role="presentation"><div role="dialog" aria-modal="true" aria-label="Movimientos de inventario" className="max-h-[85dvh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-pw-line bg-white shadow-2xl"><header className="flex items-start justify-between gap-4 border-b border-pw-line px-5 py-4"><div><h2 className="text-lg font-extrabold text-pw-ink">Movimientos de inventario</h2><p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-pw-muted">{context}</p></div><button type="button" aria-label="Cerrar movimientos" className="grid h-10 w-10 place-items-center rounded-lg border border-pw-line text-xl text-pw-ink" onClick={onClose}>×</button></header><div className="p-5">{error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : items === null ? <p className="text-sm text-pw-muted">Cargando movimientos…</p> : <div className="overflow-x-auto rounded-lg border border-pw-line"><table className="w-full text-left text-sm"><thead className="bg-pw-brand-soft text-xs uppercase text-pw-muted"><tr>{["Fecha", "Tipo", "Origen", "Destino", "Variante", "Cantidad", "Comentario"].map((header) => <th key={header} className="px-3 py-2.5 font-extrabold">{header}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{items.map((entry) => <tr key={entry.id}><td className="whitespace-nowrap px-3 py-2.5">{new Intl.DateTimeFormat("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(entry.movementDate))}</td><td className="px-3 py-2.5">{translate(entry.inventoryMovementTypeName, movementTypes)}</td><td className="px-3 py-2.5">{translate(entry.fromStockBucketName, buckets)}</td><td className="px-3 py-2.5">{translate(entry.toStockBucketName, buckets)}</td><td className="px-3 py-2.5">{presentation ? text(presentation.name) + " · " + text(entry.sizeName, "Sin definir") : [entry.variant, entry.sizeName].filter(Boolean).join(" · ") || "—"}</td><td className="px-3 py-2.5 text-center font-bold">{entry.quantity}</td><td className="px-3 py-2.5">{entry.comments ?? "—"}</td></tr>)}</tbody></table></div>}</div></div></div>;
+const movementDateLabel = new Intl.DateTimeFormat("es-NI", {
+  day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC",
+});
+
+const availableStockBucketId = 2;
+
+function availableChange(entry: ProductInventoryMovementDTO) {
+  return (Number(entry.toStockBucketId === availableStockBucketId) -
+    Number(entry.fromStockBucketId === availableStockBucketId)) * entry.quantity;
+}
+
+function movementOrigins(entry: ProductInventoryMovementDTO, canViewOrders: boolean) {
+  const origins: { id: number; label: string; href?: string }[] = [];
+  if (entry.saleId) {
+    const salePath = "/sales/" + entry.saleId;
+    if (entry.saleExchangeId) {
+      origins.push({ id: entry.saleExchangeId, label: "Cambio #" + entry.saleExchangeId, href: salePath + "#post-sale-exchange-" + entry.saleExchangeId });
+    } else if (entry.saleReturnId) {
+      origins.push({ id: entry.saleReturnId, label: "Devolución #" + entry.saleReturnId, href: salePath + "#post-sale-return-" + entry.saleReturnId });
+    } else {
+      origins.push({ id: entry.saleId, label: "Venta #" + entry.saleId, href: salePath });
+    }
+  }
+  if (entry.orderId) origins.push({ id: entry.orderId, label: "Compra #" + entry.orderId, href: canViewOrders ? "/purchases/orders/" + entry.orderId : undefined });
+  if (entry.productInventoryIssueId) {
+    origins.push({ id: entry.productInventoryIssueId, label: "Incidencia #" + entry.productInventoryIssueId, href: "/inventory/issues/" + entry.productInventoryIssueId });
+  }
+  if (entry.inventoryAdjustmentId) origins.push({ id: entry.inventoryAdjustmentId, label: "Ajuste #" + entry.inventoryAdjustmentId });
+  return origins;
+}
+
+function MovementsDialog({ request, product, presentation, variant, canViewOrders, onClose }: {
+  request: RequestFn; product: ProductDTO; presentation?: Presentation; variant?: Variant; canViewOrders: boolean; onClose: () => void;
+}) {
+  const [history, setHistory] = useState<ProductInventoryHistoryDTO | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selection, setSelection] = useState(presentation ? String(presentation.id) : "");
+  const [sizeSelection, setSizeSelection] = useState(variant ? String(variant.sizeId) : "");
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const historyPath = "/api/v1/products/" + product.id + "/inventory-movements?includeVariants=true";
+  useEffect(() => {
+    const controller = new AbortController();
+    void request(historyPath, { signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error(await detail(response, "No se pudieron cargar los movimientos."));
+      const result: ProductInventoryHistoryDTO = await response.json();
+      if (!controller.signal.aborted) setHistory(result);
+    }).catch((caught) => {
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "No se pudieron cargar los movimientos.");
+    });
+    return () => controller.abort();
+  }, [historyPath, request]);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+
+  const items = history?.movements ?? [];
+  const productPresentations = history?.presentations ?? product.presentations;
+  const presentations = new Map(productPresentations.flatMap(item =>
+    item.sizes.map(size => [size.id, item] as const)));
+  const sizeOptions = new Map(productPresentations.flatMap(item =>
+    item.sizes.map(size => [size.sizeId, text(size.sizeName, "Sin talla")] as const)));
+  for (const entry of items) {
+    if (!sizeOptions.has(entry.sizeId)) sizeOptions.set(entry.sizeId, text(entry.sizeName, "Sin talla"));
+  }
+  const visible = items.filter(entry =>
+    (!selection || String(presentations.get(entry.productVariantId)?.id) === selection) &&
+    (!sizeSelection || String(entry.sizeId) === sizeSelection));
+
+  return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-3 sm:p-5" role="presentation"
+    onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-labelledby="movement-dialog-title"
+      className="flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-pw-line bg-white shadow-2xl"
+      onKeyDown={event => { if (event.key === "Escape") onClose(); }}>
+      <header className="shrink-0 border-b border-pw-line px-4 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="movement-dialog-title" className="text-lg font-extrabold text-pw-ink">Movimientos de inventario</h2>
+            <p className="mt-1 text-sm text-pw-muted">Código {product.code} · {product.name}</p>
+          </div>
+          <button ref={closeRef} type="button" aria-label="Cerrar movimientos"
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-pw-line text-xl text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"
+            onClick={onClose}>×</button>
+        </div>
+        <div className="mt-4 grid max-w-xl grid-cols-2 gap-3">
+          <label className="grid gap-1.5 text-sm font-bold text-pw-ink" htmlFor="movement-presentation">
+            Presentación
+            <select id="movement-presentation" value={selection} onChange={event => setSelection(event.target.value)}
+              className="min-h-11 rounded-lg border border-pw-line bg-pw-canvas px-3 focus-visible:outline-2 focus-visible:outline-pw-brand">
+              <option value="">Todas</option>
+              {productPresentations.map(item => <option key={item.id} value={item.id}>{text(item.name, "Sin color")}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm font-bold text-pw-ink" htmlFor="movement-size">
+            Talla
+            <select id="movement-size" value={sizeSelection} onChange={event => setSizeSelection(event.target.value)}
+              className="min-h-11 rounded-lg border border-pw-line bg-pw-canvas px-3 focus-visible:outline-2 focus-visible:outline-pw-brand">
+              <option value="">Todas</option>
+              {[...sizeOptions].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+        </div>
+      </header>
+      <div className="min-h-0 overflow-auto bg-pw-canvas">
+        {error ? <p role="alert" className="p-4 text-sm font-semibold text-pw-brand-deep">{error}</p>
+          : history === null ? <p role="status" className="p-4 text-sm text-pw-muted">Cargando movimientos…</p>
+          : visible.length === 0 ? <p className="p-4 text-sm text-pw-muted">No hay movimientos para esta selección.</p>
+          : <table className="w-full min-w-[42rem] table-fixed border-collapse text-left text-sm">
+            <colgroup>
+              <col className="w-[13%]" />
+              <col className="w-[32%]" />
+              <col className="w-[16%]" />
+              <col className="w-[18%]" />
+              <col className="w-[9%]" />
+              <col className="w-[12%]" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-white text-xs text-pw-muted">
+              <tr>{["Fecha", "Movimiento", "Variante", "Comentario", "Cambio en disponible", "Disponible después"].map((label, index) =>
+                <th key={label} scope="col" className={"border-b border-pw-line px-3 py-3 font-extrabold " + (index >= 4 ? "text-right" : "")}
+                  title={index === 5 ? "Unidades disponibles de esta presentación y talla después del movimiento" : index === 4 ? "Cambio en unidades disponibles" : undefined}>{label}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-pw-line">
+              {visible.map((entry, index) => {
+                const date = entry.movementDate.slice(0, 10);
+                const origins = movementOrigins(entry, canViewOrders);
+                const primaryOrigin = origins.find(origin => origin.href);
+                const secondaryOrigins = origins.filter(origin => origin !== primaryOrigin);
+                const movementTitle = translate(entry.inventoryMovementTypeName, movementTypes);
+                const comment = entry.comments?.trim();
+                const startsNewDay = index > 0 && visible[index - 1].movementDate.slice(0, 10) !== date;
+                const change = availableChange(entry);
+                const changeLabel = change > 0 ? "+" + change : change < 0 ? "−" + Math.abs(change) : "Sin cambio";
+                return <tr key={entry.id}
+                  className={"align-middle even:bg-white/40" + (startsNewDay ? " border-t-2 border-t-pw-line" : "")}>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-pw-muted"><time dateTime={date}>{movementDateLabel.format(new Date(date))}</time></td>
+                  <td className="break-words px-3 py-2.5">
+                    {primaryOrigin?.href ? <Link to={primaryOrigin.href} title={primaryOrigin.label} aria-label={movementTitle + " · " + primaryOrigin.label}
+                      className="font-bold text-pw-brand-deep underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-pw-brand">
+                      {movementTitle} <span className="whitespace-nowrap">#{primaryOrigin.id}</span>
+                    </Link> : <div className="font-bold text-pw-ink">{movementTitle}</div>}
+                    <div className="mt-0.5 text-xs text-pw-muted">{translate(entry.fromStockBucketName, buckets)} → {translate(entry.toStockBucketName, buckets)}</div>
+                    {secondaryOrigins.length > 0 && <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs">
+                      {secondaryOrigins.map(origin => origin.href
+                        ? <Link key={origin.label} to={origin.href}
+                          className="font-bold text-pw-brand-deep underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-pw-brand">{origin.label}</Link>
+                        : <span key={origin.label} className="text-pw-muted">{origin.label}</span>)}
+                    </div>}
+                  </td>
+                  <td className="break-words px-3 py-2.5 text-pw-ink">
+                    {text(presentations.get(entry.productVariantId)?.name ?? entry.variant, "—")}
+                    {entry.sizeName && <span className="mt-0.5 block text-xs text-pw-muted">{entry.sizeName}</span>}
+                  </td>
+                  <td className="break-words px-3 py-2.5 text-xs text-pw-muted">
+                    {comment && comment.length > 80 ? <details>
+                      <summary className="w-fit cursor-pointer font-semibold hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand">Ver comentario</summary>
+                      <p className="mt-1 whitespace-pre-wrap break-words">{comment}</p>
+                    </details> : <span className="whitespace-pre-wrap">{comment || "—"}</span>}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {entry.fromStockBucketId !== undefined && entry.toStockBucketId !== undefined ? <div
+                      aria-label={"Cambio en disponible · " + changeLabel}
+                      className={change === 0 ? "text-xs font-semibold text-pw-muted" : "text-base font-extrabold text-pw-ink"}>
+                      {changeLabel}
+                    </div> : "—"}
+                  </td>
+                  <td className="border-l border-pw-line px-3 py-2.5 text-right font-extrabold tabular-nums text-pw-ink">{entry.availableQuantityAfter ?? "—"}</td>
+                </tr>;
+              })}
+            </tbody>
+          </table>}
+      </div>
+    </div>
+  </div>;
 }
 async function exportProducts(request: RequestFn, filters: ProductFilters, setBusy: (value: boolean) => void, showToast: ReturnType<typeof useToast>["showToast"]) { setBusy(true); try { const response = await request("/api/v1/products/export?" + query(filters)); if (!response.ok) { showToast({ tone: "error", title: "No pudimos exportar los productos", detail: await detail(response, "Intenta nuevamente en unos segundos.") }); return; } const url = URL.createObjectURL(await response.blob()); const link = document.createElement("a"); link.href = url; link.download = "productos.xlsx"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); } catch { showToast({ tone: "error", title: "No pudimos exportar los productos", detail: "Intenta nuevamente en unos segundos." }); } finally { setBusy(false); } }

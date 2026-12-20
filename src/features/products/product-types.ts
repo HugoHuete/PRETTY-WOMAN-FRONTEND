@@ -59,10 +59,23 @@ export type ProductInventoryMovementDTO = {
   variant: string | null;
   movementDate: string;
   inventoryMovementTypeName: string | null;
+  fromStockBucketId?: number;
+  toStockBucketId?: number;
   fromStockBucketName: string | null;
   toStockBucketName: string | null;
   quantity: number;
+  availableQuantityAfter?: number;
+  orderId?: number | null;
+  saleId?: number | null;
+  saleExchangeId?: number | null;
+  saleReturnId?: number | null;
+  productInventoryIssueId?: number | null;
+  inventoryAdjustmentId?: number | null;
   comments?: string | null;
+};
+export type ProductInventoryHistoryDTO = {
+  movements: ProductInventoryMovementDTO[];
+  presentations: (Pick<ProductPresentationDTO, "id" | "name"> & { sizes: Pick<ProductVariantDTO, "id" | "sizeId" | "sizeName">[] })[];
 };
 export type ProductSize = { id: number; name: string };
 

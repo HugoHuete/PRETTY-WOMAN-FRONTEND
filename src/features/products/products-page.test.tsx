@@ -10,7 +10,7 @@ import { buildProductsPath, type ProductFilters, type ProductImageDTO } from "./
 const auth = vi.hoisted(() => ({ request: vi.fn() }));
 
 vi.mock("../auth/auth-provider", () => ({
-  useAuth: () => ({ request: auth.request }),
+  useAuth: () => ({ request: auth.request, session: { user: { roles: ["Admin"] } } }),
 }));
 
 function jsonResponse(body: unknown, status = 200) {
@@ -62,6 +62,10 @@ function product(overrides: Record<string, unknown> = {}) {
     ],
     ...overrides,
   };
+}
+
+function inventoryHistoryResponse(movements: unknown[], item = product()) {
+  return jsonResponse({ movements, presentations: item.presentations });
 }
 
 const presentationPrimaryImage = (): ProductImageDTO => ({
@@ -229,20 +233,23 @@ describe("ProductsPage", () => {
       if (path === "/api/v1/categories") return jsonResponse([]);
       if (path === "/api/v1/sizes") return jsonResponse([]);
       if (path === "/api/v1/subcategories") return jsonResponse([]);
-      if (path === "/api/v1/products/42/variants/70/inventory-movements") return jsonResponse([
+      if (path === "/api/v1/products/42/inventory-movements?includeVariants=true") return inventoryHistoryResponse([
         {
           id: 501,
           productId: 42,
           productVariantId: 70,
+          sizeId: 3,
           sizeName: "M",
           variant: "Coral",
           movementDate: "2026-09-12",
           inventoryMovementTypeName: "Recepción de compra",
+          fromStockBucketId: 1,
+          toStockBucketId: 2,
           fromStockBucketName: "Externo",
           toStockBucketName: "Disponible",
           quantity: 5,
         },
-      ]);
+      ], product());
       throw new Error("Unexpected request: " + path);
     });
 
@@ -344,20 +351,23 @@ describe("ProductsPage", () => {
       if (path === "/api/v1/categories") return jsonResponse([]);
       if (path === "/api/v1/sizes") return jsonResponse([]);
       if (path === "/api/v1/subcategories") return jsonResponse([]);
-      if (path === "/api/v1/products/42/variants/70/inventory-movements") return jsonResponse([
+      if (path === "/api/v1/products/42/inventory-movements?includeVariants=true") return inventoryHistoryResponse([
         {
           id: 501,
           productId: 42,
           productVariantId: 70,
+          sizeId: 3,
           sizeName: "M",
           variant: "Coral",
           movementDate: "2026-09-12T10:00:00Z",
           inventoryMovementTypeName: "Recepción de compra",
+          fromStockBucketId: 1,
+          toStockBucketId: 2,
           fromStockBucketName: "Externo",
           toStockBucketName: "Disponible",
           quantity: 5,
         },
-      ]);
+      ], product());
       throw new Error("Unexpected request: " + path);
     });
 
@@ -369,10 +379,8 @@ describe("ProductsPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "Movimientos de inventario" });
     expect(within(dialog).getByRole("heading", { name: "Movimientos de inventario" })).toBeVisible();
     expect(within(dialog).queryByText("Historial de inventario")).not.toBeInTheDocument();
-    expect(within(dialog).getByText("Presentación", { exact: true })).toBeVisible();
-    expect(within(dialog).getByText("Coral", { exact: true })).toBeVisible();
-    expect(within(dialog).getByText("Talla", { exact: true })).toBeVisible();
-    expect(within(dialog).getByText("M", { exact: true })).toBeVisible();
+    expect(within(dialog).getByRole("combobox", { name: "Presentación" })).toHaveValue("7");
+    expect(within(dialog).getByRole("combobox", { name: "Talla" })).toHaveValue("3");
     expect(dialog).toHaveTextContent("Recepción de compra");
     expect(dialog).not.toHaveTextContent("PurchaseReceived");
     expect(dialog).toHaveTextContent("Externo");
@@ -387,7 +395,7 @@ describe("ProductsPage", () => {
       if (path === "/api/v1/categories") return jsonResponse([]);
       if (path === "/api/v1/sizes") return jsonResponse([]);
       if (path === "/api/v1/subcategories") return jsonResponse([]);
-      if (path === "/api/v1/products/42/variants/70/inventory-movements") {
+      if (path === "/api/v1/products/42/inventory-movements?includeVariants=true") {
         return jsonResponse({ detail: "No tienes permiso para consultar los movimientos." }, 403);
       }
       throw new Error("Unexpected request: " + path);
@@ -677,7 +685,7 @@ describe("ProductsPage", () => {
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
       if (path === "/api/v1/categories" || path === "/api/v1/sizes" || path === "/api/v1/subcategories") return jsonResponse([]);
-      if (path === "/api/v1/products/42/inventory-movements") return jsonResponse([{
+      if (path === "/api/v1/products/42/inventory-movements?includeVariants=true") return inventoryHistoryResponse([{
         id: 501,
         productId: 42,
         productVariantId: 70,
@@ -690,7 +698,7 @@ describe("ProductsPage", () => {
         toStockBucketName: "Externo",
         quantity: 1,
         comments: null,
-      }]);
+      }], product());
       throw new Error("Unexpected request: " + path);
     });
 
@@ -702,7 +710,49 @@ describe("ProductsPage", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Movimientos de inventario" });
     expect(dialog).toHaveTextContent("Coral");
-    expect(auth.request).toHaveBeenCalledWith("/api/v1/products/42/inventory-movements");
+    expect(auth.request).toHaveBeenCalledWith("/api/v1/products/42/inventory-movements?includeVariants=true", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(auth.request.mock.calls.some(([path]) => path === "/api/v1/products/42")).toBe(false);
+  });
+
+  it("filtra por presentación y talla sin alterar las existencias por fila", async () => {
+    const user = userEvent.setup();
+    const [coral] = product().presentations;
+    const [medium] = coral.sizes;
+    const item = product({ presentations: [
+      { ...coral, sizes: [medium, { ...medium, id: 71, sizeId: 4, sizeName: "L", availableQuantity: 0 }] },
+      { ...coral, id: 8, name: "Negro", sizes: [{ ...medium, id: 80 }] },
+    ] });
+    const receipt = {
+      orderId: 12, movementDate: "2026-09-12T10:00:00Z", inventoryMovementTypeName: "PurchaseReceived",
+      fromStockBucketId: 1, toStockBucketId: 2, fromStockBucketName: "External", toStockBucketName: "Available",
+    };
+    auth.request.mockImplementation((path: string) => {
+      if (path.startsWith("/api/v1/products?")) return jsonResponse(paginated([product()]));
+      if (path === "/api/v1/products/42/inventory-movements?includeVariants=true") return inventoryHistoryResponse([
+        { ...receipt, id: 1, productVariantId: 70, sizeId: 3, sizeName: "M", quantity: 2 },
+        { ...receipt, id: 2, productVariantId: 71, sizeId: 4, sizeName: "L", quantity: 3, availableQuantityAfter: 7, saleId: 41, saleReturnId: 5, productInventoryIssueId: 8 },
+        { ...receipt, id: 3, productVariantId: 80, sizeId: 3, sizeName: "M", quantity: 4 },
+      ], item);
+      return jsonResponse([]);
+    });
+    renderProducts();
+    await user.click(await screen.findByRole("button", { name: "Acciones de Vestido satinado" }));
+    await user.click(screen.getByRole("menuitem", { name: "Ver movimientos" }));
+    const dialog = screen.getByRole("dialog", { name: "Movimientos de inventario" });
+    const table = await within(dialog).findByRole("table");
+    expect(within(dialog).getByRole("combobox", { name: "Presentación" })).toHaveValue("7");
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Presentación" }), "");
+    expect(within(table).getAllByRole("row")).toHaveLength(4);
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Presentación" }), "7");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Talla" }), "4");
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]).getAllByRole("cell").at(-1)).toHaveTextContent("7");
+    expect(within(rows[1]).getByLabelText("Cambio en disponible · +3")).toBeVisible();
+    expect(within(rows[1]).getByRole("link", { name: "Compra #12" })).toHaveAttribute("href", "/purchases/orders/12");
+    expect(within(rows[1]).getByRole("link", { name: "Recepción de compra · Devolución #5" })).toHaveAttribute("href", "/sales/41#post-sale-return-5");
+    expect(within(rows[1]).getByRole("link", { name: "Incidencia #8" })).toHaveAttribute("href", "/inventory/issues/8");
   });
 
   it("opens action menus upward for the last table rows", async () => {
