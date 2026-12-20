@@ -169,7 +169,19 @@ function PriceDialog({ target, request, onSaved, onClose }: { target: { product:
   useEffect(() => closeRef.current?.focus(), []);
   useEffect(() => { const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; document.addEventListener("keydown", closeOnEscape); return () => document.removeEventListener("keydown", closeOnEscape); }, [onClose]);
   const scopeLabel = target.presentation ? "Presentación " + text(target.presentation.name) : "Producto completo";
-  const variantCount = target.presentation ? target.presentation.sizes.length : target.product.presentations.reduce((total, presentation) => total + presentation.sizes.length, 0);
+  const variants = target.presentation?.sizes ?? target.product.presentations.flatMap(presentation => presentation.sizes);
+  const variantCount = variants.length;
+  const currentPrices = variants.map(variant => variant.discountedSalePrice ?? variant.salePrice);
+  const minCurrentPrice = Math.min(...currentPrices);
+  const maxCurrentPrice = Math.max(...currentPrices);
+  const currentPriceLabel = variantCount === 0 ? "Sin precio" : minCurrentPrice === maxCurrentPrice
+    ? formatProductPrice(minCurrentPrice)
+    : formatProductPrice(minCurrentPrice) + " a " + formatProductPrice(maxCurrentPrice);
+  const costs = variants.map(variant => variant.unitCostNio);
+  const hasCost = costs.length > 0 && costs.every(cost => typeof cost === "number" && Number.isFinite(cost) && cost >= 0);
+  const averageCost = hasCost ? costs.reduce((total, cost) => total + cost, 0) / costs.length : null;
+  const newPrice = Number(value);
+  const profit = averageCost !== null && Number.isFinite(newPrice) && newPrice > 0 ? newPrice - averageCost : null;
   const path = target.presentation ? "/api/v1/products/" + target.product.id + "/presentations/" + target.presentation.id + "/price" : "/api/v1/products/" + target.product.id + "/price";
   const save = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -190,7 +202,69 @@ function PriceDialog({ target, request, onSaved, onClose }: { target: { product:
       setSaving(false);
     }
   };
-  return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div role="dialog" aria-modal="true" aria-label="Modificar precio" className="w-full max-w-lg overflow-hidden rounded-2xl border border-pw-line bg-white shadow-2xl"><header className="flex items-start justify-between gap-4 border-b border-pw-line px-5 py-4"><div className="flex min-w-0 items-center gap-3"><ProductImage alt={"Imagen de " + target.product.name} src={target.product.primaryImageUrl} className="h-12 w-12 shrink-0" /><div className="min-w-0"><p className="text-xs font-extrabold uppercase tracking-[0.08em] text-pw-muted">Catálogo</p><h2 className="mt-1 text-lg font-extrabold text-pw-ink">Modificar precio</h2><p className="mt-1 truncate text-sm text-pw-muted">{target.product.name}</p></div></div><button ref={closeRef} type="button" aria-label="Cerrar modificación de precio" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-pw-line text-xl text-pw-ink" onClick={onClose}>×</button></header><form className="space-y-5 p-5" onSubmit={save}><div className="rounded-xl bg-pw-canvas p-4"><p className="font-extrabold text-pw-ink">{scopeLabel}</p><p className="mt-1 text-sm text-pw-muted">Se actualizarán {variantCount} {variantCount === 1 ? "variante" : "variantes"}.</p></div><label htmlFor="product-price" className="grid gap-1.5 text-sm font-extrabold text-pw-ink">Nuevo precio<div className="relative"><span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center font-extrabold text-pw-muted">C$</span><input id="product-price" aria-label="Nuevo precio" type="number" min="0.01" step="0.01" value={value} disabled={saving} onChange={(event) => setValue(event.target.value)} className="min-h-11 w-full rounded-lg border border-pw-line px-3 pl-10 text-base font-semibold focus:border-pw-brand focus:outline-none focus:ring-2 focus:ring-pw-brand/20" /></div></label>{value === "" && !error ? <p className="-mt-3 text-xs text-pw-muted">Las variantes tienen precios distintos. Define el nuevo precio para todas.</p> : null}{error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{error}</p> : null}<div className="flex justify-end gap-2"><button type="button" className="min-h-11 rounded-lg border border-pw-line px-4 text-sm font-extrabold text-pw-ink" onClick={onClose}>Cancelar</button><button type="submit" className="min-h-11 rounded-lg bg-pw-brand px-4 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={saving}>{saving ? "Guardando…" : "Guardar precio"}</button></div></form></div></div>;
+  return (
+    <div className="fixed inset-0 z-[60] grid items-end justify-items-center bg-black/55 p-2 sm:place-items-center sm:p-5"
+      role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="product-price-title"
+        className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-pw-line bg-white shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
+        <header className="flex items-center justify-between gap-4 border-b border-pw-line px-5 py-4 sm:px-6">
+          <h2 id="product-price-title" className="text-xl font-extrabold text-pw-ink">Modificar precio</h2>
+          <button ref={closeRef} type="button" aria-label="Cerrar modificación de precio" onClick={onClose}
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-pw-line text-xl text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand">×</button>
+        </header>
+        <form onSubmit={save}>
+          <div className="space-y-5 px-5 py-5 sm:px-6">
+            <div className="flex items-center gap-3 rounded-xl border border-pw-line bg-pw-canvas p-3">
+              <ProductImage alt={"Imagen de " + target.product.name}
+                src={target.presentation?.primaryImageUrl ?? target.product.primaryImageUrl}
+                className="size-14 shrink-0" />
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-bold text-pw-muted">Código {target.product.code}</p>
+                <p className="break-words text-sm font-extrabold text-pw-ink">{scopeLabel}</p>
+                <p className="text-sm text-pw-muted">Se actualizarán {variantCount} {variantCount === 1 ? "variante" : "variantes"}.</p>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <dl className="min-w-0">
+                <dt className="text-sm font-extrabold text-pw-ink">Precio actual</dt>
+                <dd className="mt-2 flex min-h-16 items-center rounded-xl border border-pw-line px-4 text-base font-extrabold tabular-nums text-pw-muted">
+                  {currentPriceLabel}
+                </dd>
+              </dl>
+              <div>
+                <label htmlFor="product-price" className="text-sm font-extrabold text-pw-ink">Nuevo precio</label>
+                <div className="mt-2 flex min-h-16 items-center gap-3 rounded-xl border border-pw-line bg-pw-canvas px-4 focus-within:border-pw-brand focus-within:ring-2 focus-within:ring-pw-brand/25">
+                  <span aria-hidden="true" className="border-r border-pw-line pr-3 text-sm font-extrabold text-pw-muted">C$</span>
+                  <input id="product-price" type="number" inputMode="decimal" min="0.01" step="0.01" value={value}
+                    disabled={saving} aria-invalid={error ? true : undefined} aria-describedby={error ? "product-price-error" : undefined}
+                    onChange={(event) => { setValue(event.target.value); setError(null); }}
+                    className="min-h-14 min-w-0 flex-1 bg-transparent text-2xl font-extrabold tabular-nums text-pw-ink outline-none" />
+                </div>
+                {value === "" && !error && <p className="mt-2 text-sm text-pw-muted">Las variantes tienen precios distintos. Define el nuevo precio para todas.</p>}
+                {error && <p id="product-price-error" role="alert" className="mt-2 text-sm font-semibold text-pw-brand-deep">{error}</p>}
+              </div>
+            </div>
+          </div>
+          <dl className="mx-5 mb-5 grid grid-cols-2 gap-3 rounded-xl border border-pw-line bg-pw-canvas p-3 sm:mx-6 sm:p-4">
+            <div>
+              <dt className="text-xs font-bold text-pw-muted">Costo promedio por unidad</dt>
+              <dd className="mt-1 text-sm font-extrabold tabular-nums text-pw-ink">{averageCost === null ? "Sin datos" : formatProductPrice(averageCost)}</dd>
+            </div>
+            <div className="border-l border-pw-line pl-3">
+              <dt className="text-xs font-bold text-pw-muted">Ganancia bruta por unidad</dt>
+              <dd className={"mt-1 text-sm font-extrabold tabular-nums " + (profit !== null && profit < 0 ? "text-pw-brand-deep" : "text-pw-ink")}>{profit === null ? "—" : formatProductPrice(profit)}</dd>
+            </div>
+          </dl>
+          <footer className="flex flex-wrap justify-end gap-2 border-t border-pw-line px-5 py-4 sm:px-6">
+            <button type="button" className="min-h-11 flex-1 rounded-xl border border-pw-line px-4 text-sm font-extrabold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand sm:flex-none"
+              onClick={onClose}>Cancelar</button>
+            <button type="submit" className="min-h-11 flex-1 rounded-xl bg-pw-brand px-4 text-sm font-extrabold text-white focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-60 sm:flex-none"
+              disabled={saving}>{saving ? "Guardando…" : "Guardar precio"}</button>
+          </footer>
+        </form>
+      </div>
+    </div>
+  );
 }
 
 function VariantTable({ product, presentation, onMovement, label }: { product: ProductDTO; presentation: Presentation; onMovement: (product: ProductDTO, presentation: Presentation, variant: Variant) => void; label?: string }) {

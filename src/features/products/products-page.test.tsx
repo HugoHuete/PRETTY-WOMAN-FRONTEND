@@ -753,6 +753,11 @@ describe("ProductsPage", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Modificar precio" });
     expect(within(dialog).getByText("C$")).toBeVisible();
+    expect(within(dialog).getByText("C$520.00")).toBeVisible();
+    const price = within(dialog).getByRole("spinbutton", { name: "Nuevo precio" });
+    await user.clear(price);
+    await user.type(price, "1120");
+    expect(within(dialog).getByText("C$600.00")).toBeVisible();
     expect(within(dialog).getByText("Presentación Coral", { exact: false })).toBeVisible();
     expect(within(dialog).getByRole("img", { name: "Imagen de Vestido satinado" })).toHaveAttribute("src", "/images/vestido.jpg");
   });
