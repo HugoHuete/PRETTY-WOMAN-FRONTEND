@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { PageActionsProvider } from "../../shared/layout/page-actions-context";
 import { ToastProvider } from "../../shared/ui/toast-provider";
@@ -107,6 +107,11 @@ function renderProducts() {
     </MemoryRouter>,
   );
 }
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 
 afterEach(() => {
   auth.request.mockReset();
@@ -255,7 +260,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await user.click((await screen.findAllByRole("button", { name: "Ver detalles de Vestido satinado" })).find((button) => button.getAttribute("aria-expanded") === "false")!);
+    await user.click(await screen.findByRole("button", { name: /Ver variantes de .*Vestido satinado/ }));
     await user.click(screen.getByRole("button", { name: "Ver movimientos de Coral · M" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Movimientos de inventario" });
@@ -313,7 +318,7 @@ describe("ProductsPage", () => {
     expect(screen.getByRole("button", { name: /Cuadr/ })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("expands product details inline with presentation, size, cost, and stock", async () => {
+  it("opens the variants dialog from the table without expanding the row", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -325,21 +330,14 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await user.click((await screen.findAllByRole("button", { name: "Ver detalles de Vestido satinado" })).find((button) => button.getAttribute("aria-expanded") === "false")!);
+    await user.click(await screen.findByRole("button", { name: /Ver variantes de .*Vestido satinado/ }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "Variantes de Vestido satinado" })).toHaveTextContent("Coral");
-    expect(screen.getByRole("table", { name: "Variantes de Vestido satinado" })).toHaveTextContent("M");
-    expect(screen.getByRole("table", { name: "Variantes de Vestido satinado" }).parentElement).toHaveClass("w-full");
-    expect(screen.getByRole("table", { name: "Variantes de Vestido satinado" })).not.toHaveTextContent("Talla M");
-    expect(screen.getByRole("table", { name: "Variantes de Vestido satinado" })).toHaveTextContent("C$520.00");
-    const detailTable = screen.getByRole("table", { name: "Variantes de Vestido satinado" });
-    const detailRow = within(detailTable).getAllByRole("row").find((row) => row.textContent?.includes("C$520.00"))!;
-    const detailCells = detailRow.querySelectorAll("td");
-    expect(detailCells[2]).toHaveClass("text-center");
-    expect(detailCells[3]).toHaveClass("text-center");
-    expect(detailCells[4]).toHaveClass("text-center");
-    expect(detailCells[5]).toHaveClass("text-center");
+    const detail = screen.getByRole("dialog", { name: "Variantes de Coral" });
+    const detailTable = within(detail).getByRole("table", { name: "Variantes de Coral" });
+    expect(within(detailTable).queryByRole("columnheader", { name: /Presentaci.n/ })).not.toBeInTheDocument();
+    expect(within(detailTable).getByRole("rowheader", { name: "M" })).toBeVisible();
+    const detailRow = within(detailTable).getAllByRole("row").find(row => row.textContent?.includes("C$520.00"))!;
+    expect(within(detailRow).getByText("C$520.00").closest("td")).toHaveClass("text-center");
     expect(within(detailRow).getByRole("button", { name: "Ver movimientos de Coral · M" })).toBeVisible();
 
   });
@@ -373,7 +371,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await user.click((await screen.findAllByRole("button", { name: "Ver detalles de Vestido satinado" })).find((button) => button.getAttribute("aria-expanded") === "false")!);
+    await user.click(await screen.findByRole("button", { name: /Ver variantes de .*Vestido satinado/ }));
     await user.click(screen.getByRole("button", { name: "Ver movimientos de Coral · M" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Movimientos de inventario" });
@@ -403,7 +401,7 @@ describe("ProductsPage", () => {
 
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
-    await user.click((await screen.findAllByRole("button", { name: "Ver detalles de Vestido satinado" })).find((button) => button.getAttribute("aria-expanded") === "false")!);
+    await user.click(await screen.findByRole("button", { name: /Ver variantes de .*Vestido satinado/ }));
     await user.click(screen.getByRole("button", { name: "Ver movimientos de Coral · M" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Movimientos de inventario" });
@@ -443,7 +441,7 @@ describe("ProductsPage", () => {
     const group = await screen.findByRole("button", { name: "Agrupar por" });
     expect(group).toHaveTextContent("Presentación");
     expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByText("C$1,250.00")).toBeVisible();
-    expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByText("Coral")).toBeVisible();
+    expect(within(screen.getByRole("article", { name: "Código 1042 · Coral" })).queryByText("Coral")).not.toBeInTheDocument();
     const variantsButton = within(screen.getByRole("article", { name: "Código 1042 · Coral" })).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" });
     variantsButton.focus();
     await user.keyboard("{Enter}");
@@ -515,9 +513,12 @@ describe("ProductsPage", () => {
     expect(image).toHaveAttribute("src", "/images/coral.jpg");
     expect(image).toHaveClass("aspect-square", "object-contain");
   });
-  it("trunca el nombre de la tarjeta a una sola línea y mantiene legible su estado", async () => {
+  it("omite el nombre de la presentación y destaca las tallas disponibles", async () => {
     const longName = "Pañuelo cuadrado pequeño de satén de seda para la cabeza y accesorios";
-    const presentation = { ...product().presentations[0], name: longName };
+    const original = product().presentations[0];
+    const presentation = { ...original, name: longName, sizes: ["5.5", "10", "5", "6"].map((sizeName, index) => ({
+      ...original.sizes[0], id: 70 + index, sizeName, availableQuantity: sizeName === "6" ? 0 : 1,
+    })) };
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) {
         return jsonResponse(paginated([product({ presentations: [presentation] })]));
@@ -528,9 +529,8 @@ describe("ProductsPage", () => {
 
     renderProducts();
     const card = await screen.findByRole("article", { name: "Código 1042 · " + longName });
-    const name = within(card).getByText(longName);
-    expect(name).toHaveClass("truncate");
-    expect(name).toHaveAttribute("title", longName);
+    expect(within(card).queryByText(longName)).not.toBeInTheDocument();
+    expect(within(card).getByText("5 · 5.5 · 10")).toBeVisible();
     const status = within(card).getByText("Disponible", { exact: true });
     expect(status).toBeVisible();
   });
@@ -567,7 +567,7 @@ describe("ProductsPage", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Variantes de Coral" });
     expect(dialog).toBeVisible();
-    expect(dialog).toHaveClass("w-full");
+    expect(dialog).toHaveClass("max-w-2xl");
     expect(within(dialog).getByRole("table", { name: "Variantes de Coral" })).toBeVisible();
   });
   it("switches to presentation grouping and renders each variant with its image", async () => {
@@ -602,6 +602,9 @@ describe("ProductsPage", () => {
       if (path === "/api/v1/categories") return jsonResponse([]);
       if (path === "/api/v1/sizes") return jsonResponse([]);
       if (path === "/api/v1/subcategories") return jsonResponse([]);
+      if (path === "/api/v1/products/42/images?productPresentationId=8") return jsonResponse([
+        { ...presentationPrimaryImage(), productPresentationId: 8, webUrl: "/images/negro.jpg" },
+      ]);
       throw new Error(`Unexpected request: ${path}`);
     });
 
@@ -618,21 +621,26 @@ describe("ProductsPage", () => {
 
     await user.click(screen.getByRole("button", { name: /Cuadr/ }));
 
-    expect(screen.getByText("Coral")).toBeVisible();
-    expect(screen.getByText("Negro")).toBeVisible();
+    expect(screen.getByRole("article", { name: "Código 1042 · Coral" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Código 1042 · Negro" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Ver variantes de Código 1042 · Negro" }));
 
     const dialog = screen.getByRole("dialog", { name: "Variantes de Negro" });
-    expect(within(dialog).getByRole("heading", { name: "Variantes de Negro" })).toHaveClass("truncate", "whitespace-nowrap");
-    expect(within(dialog).getByText("Proveedor: VSAT-CRL · Tienda: 1042")).toBeVisible();
+    expect(within(dialog).getByRole("heading", { name: "Variantes de Negro" })).toBeVisible();
+    expect(within(dialog).getByText("Tienda 1042 · Proveedor VSAT-CRL")).toBeVisible();
     const variantTable = within(dialog).getByRole("table", { name: "Variantes de Negro" });
     expect(variantTable).toHaveTextContent("L");
     expect(variantTable).not.toHaveTextContent("Talla L");
     expect(within(dialog).getByRole("img", { name: "Imagen de Negro" })).toHaveAttribute("src", "/images/negro.jpg");
     expect(variantTable.querySelectorAll("img")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Ampliar imagen de Negro" }));
+    const gallery = await screen.findByRole("dialog", { name: /1042.*Negro/ });
+    expect(await within(gallery).findByText("1 de 1")).toBeVisible();
+    await user.click(within(gallery).getByRole("button", { name: "Cerrar galería" }));
+    expect(dialog).toBeVisible();
   });
 
-  it("switches between table and grid while keeping expanded details inline", async () => {
+  it("opens variants from the presentation count and returns to the grid", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -645,7 +653,15 @@ describe("ProductsPage", () => {
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
     await screen.findByText("Vestido satinado");
-    await user.click(screen.getAllByRole("button", { name: "Ver detalles de Vestido satinado" }).find((button) => button.getAttribute("aria-expanded") === "false")!);
+    const opener = screen.getByRole("button", { name: "1 presentación" });
+    await user.click(opener);
+    const detail = screen.getByRole("dialog", { name: "Variantes de Coral" });
+    expect(detail.tagName).toBe("DIALOG");
+    expect(detail).toHaveAttribute("open");
+    expect(within(detail).getByRole("button", { name: "Cerrar variantes" })).toHaveFocus();
+    fireEvent(detail, new Event("cancel", { cancelable: true }));
+    expect(detail).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
     await user.click(screen.getByRole("button", { name: /Cuadr/ }));
 
     expect(screen.getByRole("region", { name: /Cat.*cuadr/ })).toBeVisible();
@@ -920,8 +936,6 @@ describe("ProductsPage", () => {
 
 
   it("abre las imágenes en un modal desde el menú de acciones del producto", async () => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -945,8 +959,6 @@ describe("ProductsPage", () => {
   });
 
   it("mantiene la galería disponible al cambiar de tabla a cuadrícula", async () => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {
       if (path.startsWith("/api/v1/products?page=1&pageSize=40")) return jsonResponse(paginated());
@@ -974,18 +986,10 @@ describe("ProductsPage", () => {
     await user.click(within(card).getByRole("button", { name: "Ver variantes de Código 1042 · Coral" }));
     const dialog = screen.getByRole("dialog", { name: "Variantes de Coral" });
     expect(within(dialog).getByRole("table", { name: "Variantes de Coral" })).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Gestionar imágenes" }));
-    const gallery = screen.getByRole("dialog", { name: "Galería de Código 1042 · Coral" });
-    expect(dialog).not.toBeInTheDocument();
-    expect(await within(gallery).findByRole("region", { name: "Imágenes de Coral" })).toBeVisible();
-    expect(within(gallery).queryByRole("region", { name: "Imágenes generales del producto" })).not.toBeInTheDocument();
-    await user.click(within(gallery).getByRole("button", { name: "Cerrar galería" }));
-    expect(screen.getByRole("dialog", { name: "Variantes de Coral" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Gestionar imágenes" })).not.toBeInTheDocument();
   });
 
   it("actualiza la miniatura de la presentación cuando cambia la principal", async () => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
     const user = userEvent.setup();
     let images = [presentationPrimaryImage(), presentationSecondaryImage()];
     auth.request.mockImplementation((path: string, init?: RequestInit) => {
