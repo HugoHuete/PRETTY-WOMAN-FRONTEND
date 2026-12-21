@@ -90,6 +90,8 @@ export type PaginatedProducts = {
   hasNextPage: boolean;
 };
 
+export type ProductColor = { id: number; name: string; hexCode: string };
+
 export type ProductFilters = {
   page: number;
   pageSize: number;
@@ -98,6 +100,7 @@ export type ProductFilters = {
   code: string;
   categoryId: string;
   subcategoryId: string;
+  colorIds?: string[];
   sizeId: string;
 };
 
@@ -123,6 +126,7 @@ export function buildProductsPath(filters: ProductFilters): string {
   if (filters.code.trim()) params.set("code", filters.code.trim());
   if (filters.categoryId.trim()) params.set("categoryId", filters.categoryId.trim());
   if (filters.subcategoryId.trim()) params.set("subcategoryId", filters.subcategoryId.trim());
+  for (const colorId of filters.colorIds ?? []) params.append("colorIds", colorId);
   if (filters.sizeId.trim()) params.set("sizeId", filters.sizeId.trim());
   if (filters.codeDescending !== undefined) params.set("codeDescending", String(filters.codeDescending));
 

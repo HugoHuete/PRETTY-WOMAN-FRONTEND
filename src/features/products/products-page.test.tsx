@@ -137,6 +137,31 @@ describe("buildProductsPath", () => {
 });
 
 describe("ProductsPage", () => {
+  it("combina varios colores y permite limpiar la selección", async () => {
+    const user = userEvent.setup();
+    auth.request.mockImplementation((path: string) => {
+      if (path === "/api/v1/products/colors") return jsonResponse([
+        { id: 1, name: "Marfil", hexCode: "#FFFFF0" },
+        { id: 7, name: "Azul marino", hexCode: "#101C34" },
+      ]);
+      return jsonResponse(path.startsWith("/api/v1/products?") ? paginated() : []);
+    });
+    renderProducts();
+
+    await user.click(screen.getByRole("button", { name: "Colores: Todos" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Marfil" }));
+    await user.click(screen.getByRole("checkbox", { name: "Azul marino" }));
+    await waitFor(() => expect(auth.request).toHaveBeenLastCalledWith(
+      "/api/v1/products?page=1&pageSize=40&availability=1&colorIds=1&colorIds=7&codeDescending=true"));
+    expect(screen.getByRole("checkbox", { name: "Marfil" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Azul marino" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Limpiar colores" }));
+    expect(screen.getByRole("button", { name: "Colores: Todos" })).toHaveFocus();
+    await waitFor(() => expect(auth.request).toHaveBeenLastCalledWith(
+      "/api/v1/products?page=1&pageSize=40&availability=1&codeDescending=true"));
+  });
+
   it("conserva el foco del orden durante la carga", async () => {
     let resolveSorted: (response: Response) => void = () => {};
     auth.request.mockImplementation((path: string) => {
@@ -569,7 +594,7 @@ describe("ProductsPage", () => {
     renderProducts();
     fireEvent.click(await screen.findByRole("button", { name: "Tabla" }));
     await screen.findByText("1042", { exact: true });
-    await user.type(screen.getByRole("searchbox", { name: "Código o referencia" }), "1042");
+    await user.type(screen.getByRole("searchbox", { name: "Código" }), "1042");
 
     expect(auth.request.mock.calls.filter(([path]) => String(path).includes("&code=")).length).toBe(0);
     await waitFor(() => {

@@ -1,4 +1,6 @@
 import { CatalogPublicationDialog, type CatalogPublicationTarget } from "./catalog-publication-dialog";
+import { ProductColorFilter } from "./product-color-filter";
+import { ColorsEditor } from "./colors-editor";
 import { NewCollectionEditor } from "./new-collection-editor";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +14,7 @@ import { SelectControl } from "../../shared/ui/select-control";
 import { StatusBadge } from "../../shared/ui/status-badge";
 import { useToast } from "../../shared/ui/toast-context";
 import { PresentationColorEditor } from "./presentation-color-editor";
-import { buildProductsPath, defaultProductFilters, formatProductPrice, productAvailability, productAvailabilityLabel, productAvailabilityTone, productTotals, type PaginatedProducts, type ProductCategory, type ProductDTO, type ProductFilters, type ProductImageDTO, type ProductInventoryHistoryDTO, type ProductInventoryMovementDTO, type ProductSize, type ProductSubcategory } from "./product-types";
+import { buildProductsPath, defaultProductFilters, formatProductPrice, productAvailability, productAvailabilityLabel, productAvailabilityTone, productTotals, type PaginatedProducts, type ProductCategory, type ProductColor, type ProductDTO, type ProductFilters, type ProductImageDTO, type ProductInventoryHistoryDTO, type ProductInventoryMovementDTO, type ProductSize, type ProductSubcategory } from "./product-types";
 import { ProductPhotoGallery, type ProductPhotoTarget } from "./product-photo-gallery";
 import type { RequestFn } from "./product-images-api";
 
@@ -36,7 +38,7 @@ type ProductError = { detail: string; forbidden: boolean };
 
 function fromParams(params: URLSearchParams): ProductFilters {
   const page = Number(params.get("page")), pageSize = Number(params.get("pageSize"));
-  return { ...defaultProductFilters, page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : defaultProductFilters.pageSize, availability: params.get("availability") ?? defaultProductFilters.availability, codeDescending: (params.get("codeDescending") ?? String(defaultProductFilters.codeDescending)) === "true", code: params.get("code") ?? "", categoryId: params.get("categoryId") ?? "", subcategoryId: params.get("subcategoryId") ?? "", sizeId: params.get("sizeId") ?? "" };
+  return { ...defaultProductFilters, page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : defaultProductFilters.pageSize, availability: params.get("availability") ?? defaultProductFilters.availability, codeDescending: (params.get("codeDescending") ?? String(defaultProductFilters.codeDescending)) === "true", code: params.get("code") ?? "", categoryId: params.get("categoryId") ?? "", subcategoryId: params.get("subcategoryId") ?? "", sizeId: params.get("sizeId") ?? "", colorIds: [...new Set(params.getAll("colorIds").filter(id => /^\d{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647).map(id => String(Number(id))))] };
 }
 async function detail(response: Response, fallback: string) { try { const body = await response.json() as { detail?: string; title?: string }; return body.detail ?? body.title ?? fallback; } catch { return fallback; } }
 function query(filters: ProductFilters) { return buildProductsPath(filters).slice("/api/v1/products?".length); }
@@ -71,6 +73,7 @@ export function ProductsPage() {
   const [params, setParams] = useSearchParams(); const filters = useMemo(() => fromParams(params), [params]);
   const [products, setProducts] = useState<PaginatedProducts | null>(null); const [categories, setCategories] = useState<ProductCategory[]>([]); const [subcategories, setSubcategories] = useState<ProductSubcategory[]>([]); const [sizes, setSizes] = useState<ProductSize[]>([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState<ProductError | null>(null); const [retry, setRetry] = useState(0); const [view, setView] = useState<"table" | "grid">("grid"); const [group, setGroup] = useState<GroupMode>("presentation"); const [cache, setCache] = useState<Record<number, ProductImageDTO[]>>({}); const [dialog, setDialog] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [movement, setMovement] = useState<{ product: ProductDTO; presentation?: Presentation; variant?: Variant } | null>(null); const [priceEditor, setPriceEditor] = useState<{ product: ProductDTO; presentation?: Presentation } | null>(null); const [code, setCode] = useState(filters.code); const [pageSizeDraft, setPageSizeDraft] = useState(String(filters.pageSize)); const [exporting, setExporting] = useState(false); const requestId = useRef(0);
+  const [colors, setColors] = useState<ProductColor[] | null>();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [gallery, setGallery] = useState<ProductPhotoTarget | null>(null);
   const [publication, setPublication] = useState<CatalogPublicationTarget | null>(null);
@@ -88,10 +91,12 @@ export function ProductsPage() {
     onViewPhotos: setGallery,
   };
   useEffect(() => { setHeading({ title: "Productos", breadcrumbs: "Inventario" }); return () => setHeading(null); }, [setHeading]);
+  const canEditColors = session?.user.roles.includes("Admin");
   useEffect(() => {
     const exportLabel = exporting ? "Preparando Excel…" : "Descargar Excel";
     setAction(<div className="flex items-center gap-2">
       <NewCollectionEditor request={request} />
+      {canEditColors && <ColorsEditor request={request} onSaved={color => setColors(current => [...(current ?? []).filter(item => item.id !== color.id), color].toSorted(compareFilterNames))} />}
       <button type="button" disabled={exporting} aria-label={exportLabel} aria-busy={exporting} title={exportLabel}
         className="grid size-11 shrink-0 place-items-center rounded-lg border border-pw-line bg-white text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-60"
         onClick={() => void exportProducts(request, filters, setExporting, showToast)}>
@@ -102,13 +107,13 @@ export function ProductsPage() {
       </button>
     </div>);
     return () => setAction(null);
-  }, [exporting, filters, request, setAction, showToast]);
+  }, [canEditColors, exporting, filters, request, setAction, showToast]);
   useEffect(() => setCode(filters.code), [filters.code]);
   useEffect(() => setPageSizeDraft(String(filters.pageSize)), [filters.pageSize]);
   useEffect(() => { if (code === filters.code) return undefined; const timer = window.setTimeout(() => setParams(query({ ...filters, code, availability: filters.availability, page: 1 })), 600); return () => window.clearTimeout(timer); }, [code, filters, setParams]);
   useEffect(() => {
     let active = true; const load = async (path: string) => { try { const response = await request(path); return response.ok ? await response.json() : null; } catch { return null; } };
-    void Promise.all([load("/api/v1/categories"), load("/api/v1/sizes"), load("/api/v1/subcategories")]).then(([a, b, c]) => { if (!active) return; if (a) setCategories((a as ProductCategory[]).toSorted(compareFilterNames)); if (b) setSizes(b as ProductSize[]); if (c) setSubcategories(c as ProductSubcategory[]); }); return () => { active = false; };
+    void Promise.all([load("/api/v1/categories"), load("/api/v1/sizes"), load("/api/v1/subcategories"), load("/api/v1/products/colors")]).then(([a, b, c, d]) => { if (!active) return; if (a) setCategories((a as ProductCategory[]).toSorted(compareFilterNames)); if (b) setSizes(b as ProductSize[]); if (c) setSubcategories(c as ProductSubcategory[]); setColors(current => current ?? (Array.isArray(d) ? (d as ProductColor[]).toSorted(compareFilterNames) : null)); }); return () => { active = false; };
   }, [request]);
   useEffect(() => {
     const current = ++requestId.current; const requestFilters = filters; setLoading(true); setError(null);
@@ -118,7 +123,7 @@ export function ProductsPage() {
   const applyPageSize = () => { const parsed = pageSizeDraft.trim() ? Number(pageSizeDraft) : Number.NaN; const pageSize = Number.isInteger(parsed) ? Math.min(100, Math.max(1, parsed)) : filters.pageSize; setPageSizeDraft(String(pageSize)); if (pageSize !== filters.pageSize) update({ ...filters, page: 1, pageSize }); };
   const filter = (key: keyof Pick<ProductFilters, "availability" | "categoryId" | "subcategoryId" | "sizeId">) => (event: ChangeEvent<HTMLSelectElement>) => update({ ...filters, [key]: event.target.value, ...(key === "categoryId" ? { subcategoryId: "" } : {}), page: 1 });
   const clear = () => { setCode(""); update({ ...defaultProductFilters, codeDescending: filters.codeDescending }); };
-  const activeFilters = Boolean(filters.availability || filters.code || filters.categoryId || filters.subcategoryId || filters.sizeId);
+  const activeFilters = Boolean(filters.availability || filters.code || filters.categoryId || filters.subcategoryId || filters.sizeId || filters.colorIds?.length);
   const subcategoryOptions = filters.categoryId ? subcategories.filter((item) => String(item.categoryId) === filters.categoryId) : subcategories;
   const imagesChanged = (id: number, images: ProductImageDTO[]) => { setCache((old) => ({ ...old, [id]: images })); const primary = images.find((image) => image.isPrimary)?.thumbnailUrl; if (!primary) { setRetry(value => value + 1); return; } setProducts((old) => old ? { ...old, items: old.items.map((product) => ({ ...product, primaryImageUrl: product.presentations.some((p) => p.id === id) ? primary : product.primaryImageUrl, presentations: product.presentations.map((p) => p.id === id ? { ...p, primaryImageUrl: primary } : p) })) } : old); };
   function colorSaved(productId: number, presentationId: number, colorId: number | null) {
@@ -127,6 +132,7 @@ export function ProductsPage() {
     const updateProduct = (product: ProductDTO) =>
       product.id === productId ? { ...product, presentations: product.presentations.map(updatePresentation) } : product;
     setProducts(current => current && { ...current, items: current.items.map(updateProduct) });
+    if (filters.colorIds?.length) setRetry(value => value + 1);
     setDialog(current => current && {
       product: updateProduct(current.product),
       presentation: current.presentation && updatePresentation(current.presentation),
@@ -145,12 +151,20 @@ export function ProductsPage() {
       </button>
       <div className={mobileFiltersOpen ? "" : "hidden md:block"}>
         <FilterBar id="product-filters" aria-label="Filtros de productos" onSubmit={(event) => event.preventDefault()}>
-          <label className="grid min-w-48 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-code">Código o referencia<input aria-label="Código o referencia" id="product-code" type="search" inputMode="numeric" placeholder="Ej. 1042" value={code} onChange={(event) => setCode(event.target.value)} className="min-h-11 rounded-lg border border-pw-line bg-white px-3 text-sm text-pw-ink" /></label>
-          <label className="grid min-w-44 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-category">Categoría<SelectControl aria-label="Categoría" id="product-category" searchable searchPlaceholder="Buscar categoría…" value={filters.categoryId} options={[{ value: "", label: "Todas" }, ...categories.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("categoryId")} /></label>
-          <label className="grid min-w-44 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-subcategory">Subcategoría<SelectControl aria-label="Subcategoría" id="product-subcategory" searchable searchPlaceholder="Buscar subcategoría…" value={filters.subcategoryId} options={[{ value: "", label: "Todas" }, ...subcategoryOptions.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("subcategoryId")} /></label>
-          <label className="grid min-w-44 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-size">Talla<SelectControl aria-label="Talla" id="product-size" searchable searchPlaceholder="Buscar talla…" value={filters.sizeId} options={[{ value: "", label: "Todas" }, ...sizes.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("sizeId")} /></label>
-          <label className="grid min-w-44 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-availability">Disponibilidad<SelectControl aria-label="Disponibilidad" id="product-availability" value={filters.availability} options={[{ value: "", label: "Todos" }, { value: "1", label: "Disponible" }, { value: "2", label: "Reservado" }, { value: "3", label: "No disponible" }]} onChange={filter("availability")} /></label>
-          {activeFilters ? <button type="button" onClick={clear} className="min-h-11 rounded-lg border border-pw-line px-4 text-sm font-extrabold text-pw-ink">Limpiar filtros</button> : null}
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-code">Código<input id="product-code" type="search" inputMode="numeric" placeholder="Ej. 1042" value={code} onChange={(event) => setCode(event.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-pw-line bg-white px-3 text-sm text-pw-ink" /></label>
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-category">Categoría<SelectControl aria-label="Categoría" id="product-category" searchable searchPlaceholder="Buscar categoría…" value={filters.categoryId} options={[{ value: "", label: "Todas" }, ...categories.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("categoryId")} /></label>
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-subcategory">Subcategoría<SelectControl aria-label="Subcategoría" id="product-subcategory" searchable searchPlaceholder="Buscar subcategoría…" value={filters.subcategoryId} options={[{ value: "", label: "Todas" }, ...subcategoryOptions.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("subcategoryId")} /></label>
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-size">Talla<SelectControl aria-label="Talla" id="product-size" searchable searchPlaceholder="Buscar talla…" value={filters.sizeId} options={[{ value: "", label: "Todas" }, ...sizes.map((item) => ({ value: String(item.id), label: item.name }))]} onChange={filter("sizeId")} /></label>
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-availability">Disponibilidad<SelectControl aria-label="Disponibilidad" id="product-availability" value={filters.availability} options={[{ value: "", label: "Todos" }, { value: "1", label: "Disponible" }, { value: "2", label: "Reservado" }, { value: "3", label: "No disponible" }]} onChange={filter("availability")} /></label>
+          <ProductColorFilter colors={colors} selected={filters.colorIds ?? []}
+            onChange={colorIds => update({ ...filters, colorIds, page: 1 })} />
+          {activeFilters ? <button type="button" onClick={clear} aria-label="Limpiar filtros" title="Limpiar filtros"
+            className="grid size-11 shrink-0 place-items-center self-end rounded-lg border border-pw-line text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6" />
+            </svg>
+          </button> : null}
         </FilterBar>
       </div>
     </div>
