@@ -252,17 +252,9 @@ export function ShipmentReconciliationPage() {
     setPostSaleDeliveryDrafts((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   };
 
-  const selectedDeliveries = useMemo(
-    () => deliveries.filter((delivery) => deliveryDrafts[delivery.saleDeliveryId]?.selected),
-    [deliveries, deliveryDrafts],
-  );
-  const selectedPostSaleDeliveries = useMemo(
-    () => postSaleDeliveries.filter((delivery) => postSaleDeliveryDrafts[delivery.id]?.selected),
-    [postSaleDeliveries, postSaleDeliveryDrafts],
-  );
   const visibleDeliveries = useMemo(
     () => shipmentDate
-      ? deliveries.filter((delivery) => deliveryLocalDate(delivery.createdAt) === shipmentDate)
+      ? deliveries.filter((delivery) => delivery.deliveryDate === shipmentDate)
       : deliveries,
     [deliveries, shipmentDate],
   );
@@ -271,6 +263,14 @@ export function ShipmentReconciliationPage() {
       ? postSaleDeliveries.filter((delivery) => deliveryLocalDate(delivery.createdAt) === shipmentDate)
       : postSaleDeliveries,
     [postSaleDeliveries, shipmentDate],
+  );
+  const selectedDeliveries = useMemo(
+    () => visibleDeliveries.filter((delivery) => deliveryDrafts[delivery.saleDeliveryId]?.selected),
+    [visibleDeliveries, deliveryDrafts],
+  );
+  const selectedPostSaleDeliveries = useMemo(
+    () => visiblePostSaleDeliveries.filter((delivery) => postSaleDeliveryDrafts[delivery.id]?.selected),
+    [visiblePostSaleDeliveries, postSaleDeliveryDrafts],
   );
   const allVisibleDeliveriesSelected = visibleDeliveries.length > 0
     && visibleDeliveries.every((delivery) => deliveryDrafts[delivery.saleDeliveryId]?.selected);
@@ -433,7 +433,7 @@ export function ShipmentReconciliationPage() {
           setShipmentDate(nextDate);
           setDeliveryDrafts((current) => Object.fromEntries(deliveries.map((delivery) => {
             const draft = current[delivery.saleDeliveryId] ?? makeDeliveryDraft(delivery);
-            const belongsToSelectedDate = !nextDate || deliveryLocalDate(delivery.createdAt) === nextDate;
+            const belongsToSelectedDate = !nextDate || delivery.deliveryDate === nextDate;
             return [delivery.saleDeliveryId, { ...draft, selected: belongsToSelectedDate }];
           })));
           setPostSaleDeliveryDrafts((current) => Object.fromEntries(postSaleDeliveries.map((delivery) => {

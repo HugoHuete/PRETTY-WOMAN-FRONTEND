@@ -38,6 +38,7 @@ export type ShipmentAction = Extract<SaleDeliveryAction, "send" | "complete" | "
 export type PendingReconciliationDelivery = {
   saleDeliveryId: number;
   code: string;
+  deliveryDate: string;
   createdAt: string;
   deliveryStatusId: number;
   deliveryStatusName: string | null;

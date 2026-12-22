@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +52,7 @@ describe("shipment reconciliation page", () => {
       if (path.endsWith("/pending-deliveries?deliveryAgencyId=1")) return jsonResponse([{
         saleDeliveryId: 7,
         code: "COD-07",
+        deliveryDate: "2026-11-02",
         createdAt: "2026-11-01T16:00:00Z",
         deliveryStatusId: 4,
         deliveryStatusName: "Sent",
@@ -112,6 +113,15 @@ describe("shipment reconciliation page", () => {
     expect(screen.getByRole("checkbox", { name: "Incluir envío postventa RET-09" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Incluir envío postventa EX-10" })).toBeChecked();
     expect(screen.getByLabelText("Recibido en C$")).toHaveValue(400);
+
+    const shipmentDate = screen.getByLabelText("Fecha del envío");
+    fireEvent.change(shipmentDate, { target: { value: "2026-11-01" } });
+    expect(screen.queryByText("COD-07")).not.toBeInTheDocument();
+    expect(screen.getByText("RET-09")).toBeVisible();
+    fireEvent.change(shipmentDate, { target: { value: "2026-11-02" } });
+    expect(screen.getByRole("checkbox", { name: "Incluir envío COD-07" })).toBeChecked();
+    expect(screen.queryByText("RET-09")).not.toBeInTheDocument();
+    fireEvent.change(shipmentDate, { target: { value: "" } });
 
     const returnRow = screen.getByRole("row", { name: /RET-09/ });
     const returnShippingPaid = within(returnRow).getByRole("spinbutton", { name: "" });
