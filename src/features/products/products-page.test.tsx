@@ -119,6 +119,15 @@ afterEach(() => {
 });
 
 describe("buildProductsPath", () => {
+  it("preserves the unpublished value in the API query", () => {
+    const path = buildProductsPath({
+      page: 1, pageSize: 40, availability: "", code: "", categoryId: "",
+      subcategoryId: "", sizeId: "", isPublishedInCatalog: "false",
+    });
+
+    expect(path).toBe("/api/v1/products?page=1&pageSize=40&isPublishedInCatalog=false");
+  });
+
   it("serializes filters while keeping presentations inside each product", () => {
     const filters: ProductFilters = {
       page: 2,

@@ -101,6 +101,7 @@ export type ProductFilters = {
   categoryId: string;
   subcategoryId: string;
   colorIds?: string[];
+  isPublishedInCatalog?: string;
   sizeId: string;
 };
 
@@ -126,6 +127,9 @@ export function buildProductsPath(filters: ProductFilters): string {
   if (filters.code.trim()) params.set("code", filters.code.trim());
   if (filters.categoryId.trim()) params.set("categoryId", filters.categoryId.trim());
   if (filters.subcategoryId.trim()) params.set("subcategoryId", filters.subcategoryId.trim());
+  if (filters.isPublishedInCatalog === "true" || filters.isPublishedInCatalog === "false") {
+    params.set("isPublishedInCatalog", filters.isPublishedInCatalog);
+  }
   for (const colorId of filters.colorIds ?? []) params.append("colorIds", colorId);
   if (filters.sizeId.trim()) params.set("sizeId", filters.sizeId.trim());
   if (filters.codeDescending !== undefined) params.set("codeDescending", String(filters.codeDescending));

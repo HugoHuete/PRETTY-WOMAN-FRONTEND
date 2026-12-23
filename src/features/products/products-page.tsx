@@ -38,7 +38,8 @@ type ProductError = { detail: string; forbidden: boolean };
 
 function fromParams(params: URLSearchParams): ProductFilters {
   const page = Number(params.get("page")), pageSize = Number(params.get("pageSize"));
-  return { ...defaultProductFilters, page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : defaultProductFilters.pageSize, availability: params.get("availability") ?? defaultProductFilters.availability, codeDescending: (params.get("codeDescending") ?? String(defaultProductFilters.codeDescending)) === "true", code: params.get("code") ?? "", categoryId: params.get("categoryId") ?? "", subcategoryId: params.get("subcategoryId") ?? "", sizeId: params.get("sizeId") ?? "", colorIds: [...new Set(params.getAll("colorIds").filter(id => /^\d{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647).map(id => String(Number(id))))] };
+  const published = params.get("isPublishedInCatalog");
+  return { ...defaultProductFilters, page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : defaultProductFilters.pageSize, availability: params.get("availability") ?? defaultProductFilters.availability, codeDescending: (params.get("codeDescending") ?? String(defaultProductFilters.codeDescending)) === "true", code: params.get("code") ?? "", categoryId: params.get("categoryId") ?? "", subcategoryId: params.get("subcategoryId") ?? "", sizeId: params.get("sizeId") ?? "", isPublishedInCatalog: published === "true" || published === "false" ? published : "", colorIds: [...new Set(params.getAll("colorIds").filter(id => /^\d{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647).map(id => String(Number(id))))] };
 }
 async function detail(response: Response, fallback: string) { try { const body = await response.json() as { detail?: string; title?: string }; return body.detail ?? body.title ?? fallback; } catch { return fallback; } }
 function query(filters: ProductFilters) { return buildProductsPath(filters).slice("/api/v1/products?".length); }
@@ -121,9 +122,9 @@ export function ProductsPage() {
   }, [filters, params, request, retry]);
   const update = (next: ProductFilters) => { const nextParams = new URLSearchParams(query(next)); if (next.availability === "") nextParams.set("availability", ""); setParams(nextParams.toString()); };
   const applyPageSize = () => { const parsed = pageSizeDraft.trim() ? Number(pageSizeDraft) : Number.NaN; const pageSize = Number.isInteger(parsed) ? Math.min(100, Math.max(1, parsed)) : filters.pageSize; setPageSizeDraft(String(pageSize)); if (pageSize !== filters.pageSize) update({ ...filters, page: 1, pageSize }); };
-  const filter = (key: keyof Pick<ProductFilters, "availability" | "categoryId" | "subcategoryId" | "sizeId">) => (event: ChangeEvent<HTMLSelectElement>) => update({ ...filters, [key]: event.target.value, ...(key === "categoryId" ? { subcategoryId: "" } : {}), page: 1 });
+  const filter = (key: keyof Pick<ProductFilters, "availability" | "categoryId" | "subcategoryId" | "sizeId" | "isPublishedInCatalog">) => (event: ChangeEvent<HTMLSelectElement>) => update({ ...filters, [key]: event.target.value, ...(key === "categoryId" ? { subcategoryId: "" } : {}), page: 1 });
   const clear = () => { setCode(""); update({ ...defaultProductFilters, codeDescending: filters.codeDescending }); };
-  const activeFilters = Boolean(filters.availability || filters.code || filters.categoryId || filters.subcategoryId || filters.sizeId || filters.colorIds?.length);
+  const activeFilters = Boolean(filters.availability || filters.code || filters.categoryId || filters.subcategoryId || filters.sizeId || filters.colorIds?.length || filters.isPublishedInCatalog);
   const subcategoryOptions = filters.categoryId ? subcategories.filter((item) => String(item.categoryId) === filters.categoryId) : subcategories;
   const imagesChanged = (id: number, images: ProductImageDTO[]) => { setCache((old) => ({ ...old, [id]: images })); const primary = images.find((image) => image.isPrimary)?.thumbnailUrl; if (!primary) { setRetry(value => value + 1); return; } setProducts((old) => old ? { ...old, items: old.items.map((product) => ({ ...product, primaryImageUrl: product.presentations.some((p) => p.id === id) ? primary : product.primaryImageUrl, presentations: product.presentations.map((p) => p.id === id ? { ...p, primaryImageUrl: primary } : p) })) } : old); };
   function colorSaved(productId: number, presentationId: number, colorId: number | null) {
@@ -158,6 +159,12 @@ export function ProductsPage() {
           <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-availability">Disponibilidad<SelectControl aria-label="Disponibilidad" id="product-availability" value={filters.availability} options={[{ value: "", label: "Todos" }, { value: "1", label: "Disponible" }, { value: "2", label: "Reservado" }, { value: "3", label: "No disponible" }]} onChange={filter("availability")} /></label>
           <ProductColorFilter colors={colors} selected={filters.colorIds ?? []}
             onChange={colorIds => update({ ...filters, colorIds, page: 1 })} />
+          <label className="grid min-w-36 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted" htmlFor="product-catalog">
+            Catálogo
+            <SelectControl id="product-catalog" aria-label="Catálogo" value={filters.isPublishedInCatalog ?? ""}
+              options={[{ value: "", label: "Todos" }, { value: "true", label: "Publicado" }, { value: "false", label: "Sin publicar" }]}
+              onChange={filter("isPublishedInCatalog")} />
+          </label>
           {activeFilters ? <button type="button" onClick={clear} aria-label="Limpiar filtros" title="Limpiar filtros"
             className="grid size-11 shrink-0 place-items-center self-end rounded-lg border border-pw-line text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor"
@@ -174,7 +181,6 @@ export function ProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <p aria-live="polite" className="shrink-0 text-sm text-pw-muted">
           <strong className="font-extrabold tabular-nums text-pw-ink">{products.totalCount} {products.totalCount === 1 ? "producto" : "productos"}</strong>
-          {" en el catálogo"}
         </p>
         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:w-auto md:flex-wrap md:gap-2.5">
           <div className="min-w-0 max-[360px]:col-span-2 md:w-44 md:shrink-0">
@@ -214,6 +220,10 @@ export function ProductsPage() {
           items: current.items.map(item => item.id === publication.id ? { ...item, isPublishedInCatalog: publication.publish } : item),
         });
         setPublication(null);
+        if (filters.isPublishedInCatalog) {
+          if (filters.page > 1) update({ ...filters, page: 1 });
+          else setRetry(value => value + 1);
+        }
         showToast({ tone: "success", title: publication.publish ? "Producto publicado en el catálogo" : "Producto retirado del catálogo" });
       }} />}
     {gallery && <ProductPhotoGallery target={gallery} request={request} onImagesChange={imagesChanged} onGeneralImagesEdited={() => setRetry(value => value + 1)} onClose={() => setGallery(null)} />}
