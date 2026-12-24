@@ -1,90 +1,120 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from './dashboard-page';
 
 const auth = vi.hoisted(() => ({ request: vi.fn(), roles: ['Admin'] as string[] }));
 vi.mock('../auth/auth-provider', () => ({ useAuth: () => ({ request: auth.request, session: { user: { roles: auth.roles } } }) }));
 
-afterEach(() => { auth.request.mockReset(); auth.roles = ['Admin']; });
+const summary = {
+  salesNio: 1234.5,
+  grossProfitNio: 600,
+  salesCount: 3,
+  shipmentCount: 2,
+  salesByChannel: [{ name: 'InStoreSale', count: 2, amountNio: 617.25 }],
+  shipmentsByAgency: [{ name: 'Yaqui', count: 2 }],
+  month: null,
+};
 
-describe('Resumen financiero', () => {
-  it('muestra el balance y los datos mensuales recibidos', async () => {
-    auth.request.mockImplementation((path: string) => Promise.resolve(new Response(JSON.stringify(path.endsWith('current-balance')
-      ? { balanceNio: 1234.5 }
-      : { years: [{ year: 2026, months: [{ month: 2, incomeNio: 1000, grossProfitNio: 600, expensesNio: 200, utilityNio: 400 }] }] }), { status: 200 })));
+function mockReports({ failPeriodOnce = false } = {}) {
+  auth.request.mockImplementation(async (path: string) => {
+    if (path.endsWith('/current-balance')) return Response.json({ balanceNio: 2450 });
+    if (failPeriodOnce && path.includes('/dashboard/period?')) {
+      failPeriodOnce = false;
+      return new Response('', { status: 500 });
+    }
+    if (path.includes('/export?')) return new Response('excel');
+    return Response.json({
+      ...summary,
+      month: path.includes('monthly=true') ? {
+        expensesNio: 200,
+        expensesByCategory: [{ name: 'Publicidad', amountNio: 50 }, { name: 'Renta', amountNio: 150 }],
+        exchanges: 2,
+        returns: 1,
+        failedShipments: 1,
+      } : null,
+    });
+  });
+}
+
+afterEach(() => {
+  auth.request.mockReset();
+  auth.roles = ['Admin'];
+  vi.restoreAllMocks();
+});
+
+describe('Resumen', () => {
+  it('abre en el día actual y permite consultar otro día', async () => {
+    mockReports();
     render(<DashboardPage />);
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Managua', dateStyle: 'short' }).format(new Date());
     expect(await screen.findByText('C$ 1,234.50')).toBeVisible();
-    expect(screen.getByText('febrero')).toBeVisible();
-    expect(screen.getByText('2026')).toBeVisible();
-    expect(screen.getByText('C$ 400.00')).toBeVisible();
+    expect(screen.getByText('Tienda física')).toBeVisible();
+    expect(screen.getByText('C$ 617.25')).toBeVisible();
+    expect(screen.getByText(/2 ventas · 50\s*% del total/)).toBeVisible();
+    expect(screen.getByText('Yaqui')).toBeVisible();
+    expect(await screen.findByText('C$ 2,450.00')).toBeVisible();
+    expect(screen.queryByText('Utilidad neta')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cambios completados')).not.toBeInTheDocument();
+    expect(auth.request).toHaveBeenCalledWith(`/api/v1/dashboard/period?date=${today}&monthly=false`);
+    fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2025-02-03' } });
+    await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/dashboard/period?date=2025-02-03&monthly=false'));
   });
 
-  it('filtra por año y exporta el rango aplicado', async () => {
-    const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Managua' }).format(new Date());
-    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
-    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    auth.request.mockImplementation((path: string) => Promise.resolve(new Response(path.includes('/export') ? 'excel' : JSON.stringify(path.endsWith('current-balance') ? { balanceNio: 0 } : { years: [] }), { status: 200 })));
+  it('muestra costos y postventa al consultar un mes', async () => {
+    mockReports();
     render(<DashboardPage />);
-    await waitFor(() => expect(auth.request).toHaveBeenCalledWith(`/api/v1/finances/monthly-summary?fromYear=${year}&toYear=${year}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Por mes' }));
+    fireEvent.change(screen.getByLabelText('Mes'), { target: { value: '2024-02' } });
+    await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/dashboard/period?date=2024-02-01&monthly=true'));
+    expect(await screen.findByText('Publicidad')).toBeVisible();
+    expect(screen.getByText('Utilidad neta').nextElementSibling).toHaveTextContent('C$ 400.00');
+    expect(screen.getByText('Costos y gastos totales').nextElementSibling).toHaveTextContent('C$ 200.00');
+    const categories = screen.getByRole('heading', { name: 'Costos y gastos por categoría' }).closest('section')!;
+    expect(within(categories).getByText(/25\s*% del total/)).toBeVisible();
+    expect(within(categories).queryByText('Total')).not.toBeInTheDocument();
+    expect(screen.getByText('C$ 2,450.00')).toBeVisible();
+    expect(auth.request.mock.calls.filter(([path]) => path.endsWith('/current-balance'))).toHaveLength(1);
+    expect(screen.getByText('Cambios completados')).toBeVisible();
+    expect(screen.getByText('Devoluciones recibidas')).toBeVisible();
+    expect(screen.getByText('Envíos fallidos')).toBeVisible();
+  });
+
+  it('descarga el Excel por el rango elegido sin cargar el histórico en pantalla', async () => {
+    mockReports();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<DashboardPage />);
+    fireEvent.click(screen.getByText('Exportar resumen financiero'));
     fireEvent.change(screen.getByLabelText('Año de inicio'), { target: { value: '2023' } });
     fireEvent.change(screen.getByLabelText('Año de fin'), { target: { value: '2024' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/finances/monthly-summary?fromYear=2023&toYear=2024'));
     fireEvent.click(screen.getByRole('button', { name: 'Descargar Excel' }));
-    await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/finances/monthly-summary/export?fromYear=2023&toYear=2024'));
     await waitFor(() => expect(click).toHaveBeenCalled());
-    createUrl.mockRestore(); revokeUrl.mockRestore(); click.mockRestore();
-  });
-
-  it('aplica y exporta los años visibles sin pulsar Aplicar', async () => {
-    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
-    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    auth.request.mockImplementation((path: string) => Promise.resolve(new Response(path.includes('/export') ? 'excel' : JSON.stringify(path.endsWith('current-balance') ? { balanceNio: 0 } : { years: [] }), { status: 200 })));
-    try {
-      render(<DashboardPage />);
-      fireEvent.change(screen.getByLabelText('Año de inicio'), { target: { value: '2022' } });
-      fireEvent.change(screen.getByLabelText('Año de fin'), { target: { value: '2023' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Descargar Excel' }));
-      await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/finances/monthly-summary/export?fromYear=2022&toYear=2023'));
-      await waitFor(() => expect(auth.request).toHaveBeenCalledWith('/api/v1/finances/monthly-summary?fromYear=2022&toYear=2023'));
-      await waitFor(() => expect(click).toHaveBeenCalled());
-    } finally {
-      createUrl.mockRestore(); revokeUrl.mockRestore(); click.mockRestore();
-    }
-  });
-
-  it('no descarga si los años visibles son inválidos', async () => {
-    auth.request.mockImplementation((path: string) => Promise.resolve(new Response(JSON.stringify(path.endsWith('current-balance') ? { balanceNio: 0 } : { years: [] }), { status: 200 })));
-    render(<DashboardPage />);
-    fireEvent.change(screen.getByLabelText('Año de inicio'), { target: { value: '2025' } });
-    fireEvent.change(screen.getByLabelText('Año de fin'), { target: { value: '2024' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Descargar Excel' }));
-    expect(await screen.findByText('El año de inicio debe ser anterior o igual al año de fin.')).toBeVisible();
-    expect(auth.request.mock.calls.some((call) => String(call[0]).includes('/export'))).toBe(false);
+    expect(auth.request).toHaveBeenCalledWith('/api/v1/finances/monthly-summary/export?fromYear=2023&toYear=2024');
+    expect(auth.request.mock.calls.some(([path]) => String(path).includes('/monthly-summary?'))).toBe(false);
   });
 
   it('rechaza un rango de años invertido', async () => {
-    auth.request.mockImplementation((path: string) => Promise.resolve(new Response(JSON.stringify(path.endsWith('current-balance') ? { balanceNio: 0 } : { years: [] }), { status: 200 })));
+    mockReports();
     render(<DashboardPage />);
+    fireEvent.click(screen.getByText('Exportar resumen financiero'));
     fireEvent.change(screen.getByLabelText('Año de inicio'), { target: { value: '2025' } });
     fireEvent.change(screen.getByLabelText('Año de fin'), { target: { value: '2024' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar Excel' }));
     expect(await screen.findByText('El año de inicio debe ser anterior o igual al año de fin.')).toBeVisible();
-    expect(auth.request).not.toHaveBeenCalledWith('/api/v1/finances/monthly-summary?fromYear=2025&toYear=2024');
+    expect(auth.request.mock.calls.some(([path]) => String(path).includes('/export?'))).toBe(false);
   });
 
-  it('no consulta información financiera para empleados', async () => {
+  it('no consulta información financiera para empleados', () => {
     auth.roles = ['Employee'];
     render(<DashboardPage />);
-    await waitFor(() => expect(auth.request).not.toHaveBeenCalled());
-    expect(screen.queryByText('Balance actual')).not.toBeInTheDocument();
+    expect(auth.request).not.toHaveBeenCalled();
   });
 
   it('permite reintentar una consulta fallida', async () => {
-    auth.request.mockResolvedValue(new Response('', { status: 500 }));
+    mockReports({ failPeriodOnce: true });
     render(<DashboardPage />);
-    expect(await screen.findAllByRole('button', { name: 'Reintentar' })).toHaveLength(2);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('C$ 1,234.50')).toBeVisible();
   });
 });
