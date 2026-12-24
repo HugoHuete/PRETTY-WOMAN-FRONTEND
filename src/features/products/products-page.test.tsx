@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { PageActionsProvider } from "../../shared/layout/page-actions-context";
+import { PageActionsProvider, usePageActions } from "../../shared/layout/page-actions-context";
 import { ToastProvider } from "../../shared/ui/toast-provider";
 import { ProductsPage } from "./products-page";
 import { buildProductsPath, type ProductFilters, type ProductImageDTO } from "./product-types";
@@ -96,11 +96,16 @@ function paginated(items = [product()]) {
   };
 }
 
+function ProductsHeaderActions() {
+  return <header>{usePageActions().action}</header>;
+}
+
 function renderProducts() {
   return render(
     <MemoryRouter>
       <PageActionsProvider>
         <ToastProvider>
+          <ProductsHeaderActions />
           <ProductsPage />
         </ToastProvider>
       </PageActionsProvider>
@@ -146,6 +151,37 @@ describe("buildProductsPath", () => {
 });
 
 describe("ProductsPage", () => {
+  it("revisa y copia un enlace con las presentaciones elegidas aunque cambie el filtro", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    auth.request.mockImplementation((path: string) => {
+      if (path.startsWith("/api/v1/products?")) {
+        return jsonResponse(paginated(path.includes("code=9999") ? [] : [
+          product({ isPublishedInCatalog: true }),
+        ]));
+      }
+      return jsonResponse([]);
+    });
+    renderProducts();
+    const toggle = within(screen.getByRole("banner")).getByRole("button", { name: "Seleccionar para compartir" });
+    expect(screen.queryByRole("region", { name: "Selección para compartir" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    await user.click(await screen.findByRole("checkbox", { name: "Seleccionar 1042 · Coral" }));
+    await user.click(toggle);
+    expect(screen.queryByRole("region", { name: "Selección para compartir" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByRole("checkbox", { name: "Seleccionar 1042 · Coral" })).toBeChecked();
+    await user.type(screen.getByRole("searchbox", { name: "Código" }), "9999");
+    await screen.findByText("No hay productos que coincidan");
+    await user.click(screen.getByRole("button", { name: "Revisar selección" }));
+    const review = screen.getByRole("dialog", { name: "Revisar selección" });
+    expect(within(review).getByText("1042 · Coral")).toBeVisible();
+    await user.click(within(review).getByRole("button", { name: "Copiar enlace" }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/recomendaciones\?presentaciones=7$/));
+    await user.click(within(review).getByRole("button", { name: "Quitar 1042 · Coral" }));
+    expect(within(review).queryByRole("button", { name: "Copiar enlace" })).not.toBeInTheDocument();
+  });
+
   it("combina varios colores y permite limpiar la selección", async () => {
     const user = userEvent.setup();
     auth.request.mockImplementation((path: string) => {

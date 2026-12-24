@@ -1,3 +1,4 @@
+import { RecommendationReview, recommendationLimit, type RecommendedPresentation } from "./recommendation-review";
 import { CatalogPublicationDialog, type CatalogPublicationTarget } from "./catalog-publication-dialog";
 import { ProductColorFilter } from "./product-color-filter";
 import { ColorsEditor } from "./colors-editor";
@@ -21,6 +22,7 @@ import type { RequestFn } from "./product-images-api";
 type Presentation = ProductDTO["presentations"][number];
 type Variant = Presentation["sizes"][number];
 type ProductActions = {
+  recommendationControl?: (product: ProductDTO, presentation: Presentation) => ReactNode;
   onVariants: (product: ProductDTO, presentation?: Presentation) => void;
   onCatalogPublication?: (product: ProductDTO) => void;
   onProductMovement: (product: ProductDTO, presentation?: Presentation) => void;
@@ -78,7 +80,35 @@ export function ProductsPage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [gallery, setGallery] = useState<ProductPhotoTarget | null>(null);
   const [publication, setPublication] = useState<CatalogPublicationTarget | null>(null);
+  const [selectingRecommendations, setSelectingRecommendations] = useState(false);
+  const [recommendations, setRecommendations] = useState<RecommendedPresentation[]>([]);
+  const [reviewingRecommendations, setReviewingRecommendations] = useState(false);
+  function removeRecommendation(id: number) {
+    setRecommendations(current => current.filter(item => item.id !== id));
+  }
+  function recommendationControl(product: ProductDTO, presentation: Presentation) {
+    const checked = recommendations.some(item => item.id === presentation.id);
+    const sizes = productSizeNames({ ...product, presentations: [presentation] }, true);
+    const unavailable = !product.isPublishedInCatalog || sizes.length === 0;
+    const disabled = !checked && (unavailable || recommendations.length >= recommendationLimit);
+    return <label className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold has-checked:bg-pw-brand-soft has-disabled:text-pw-muted">
+      <input type="checkbox" checked={checked} disabled={disabled} className="size-4 shrink-0 accent-pw-brand focus-visible:outline-2 focus-visible:outline-pw-brand"
+        aria-label={`Seleccionar ${product.code}${presentation.name ? ` · ${presentation.name}` : ""}`}
+        onChange={event => {
+          if (!event.target.checked) {
+            removeRecommendation(presentation.id);
+            return;
+          }
+          const { cover } = productCover(product, cache, presentation);
+          setRecommendations(current => [...current, { id: presentation.id, code: product.code, name: presentation.name, imageUrl: cover, sizes }]);
+        }} />
+      <span className="min-w-0 wrap-break-word">{presentation.name || "Seleccionar"}{unavailable && !checked && (
+        <small className="block">{product.isPublishedInCatalog ? "Sin stock" : "Sin publicar"}</small>
+      )}</span>
+    </label>;
+  }
   const productActions: ProductActions = {
+    recommendationControl: selectingRecommendations ? recommendationControl : undefined,
     onVariants: (product, presentation) => setDialog({ product, presentation }),
     onCatalogPublication: session?.user.roles.includes("Admin") ? (product) =>
       setPublication({ kind: "products", id: product.id, publish: !product.isPublishedInCatalog }) : undefined,
@@ -95,8 +125,21 @@ export function ProductsPage() {
   const canEditColors = session?.user.roles.includes("Admin");
   useEffect(() => {
     const exportLabel = exporting ? "Preparando Excel…" : "Descargar Excel";
-    setAction(<div className="flex items-center gap-2">
+    setAction(<div className="pw-products-header-actions flex items-center gap-2">
       <NewCollectionEditor request={request} />
+      <button type="button" aria-label="Seleccionar para compartir" title="Seleccionar para compartir"
+        aria-pressed={selectingRecommendations}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-pw-line bg-white text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-brand aria-pressed:bg-pw-brand-soft lg:w-auto lg:px-3"
+        onClick={() => {
+          if (!selectingRecommendations) setGroup("presentation");
+          setSelectingRecommendations(!selectingRecommendations);
+        }}>
+        <span className="hidden lg:inline">Seleccionar para compartir</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 lg:hidden" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m10 13 4-4m-5 7-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2-1 2-2a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" />
+        </svg>
+      </button>
       {canEditColors && <ColorsEditor request={request} onSaved={color => setColors(current => [...(current ?? []).filter(item => item.id !== color.id), color].toSorted(compareFilterNames))} />}
       <button type="button" disabled={exporting} aria-label={exportLabel} aria-busy={exporting} title={exportLabel}
         className="grid size-11 shrink-0 place-items-center rounded-lg border border-pw-line bg-white text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-60"
@@ -108,7 +151,7 @@ export function ProductsPage() {
       </button>
     </div>);
     return () => setAction(null);
-  }, [canEditColors, exporting, filters, request, setAction, showToast]);
+  }, [canEditColors, exporting, filters, request, selectingRecommendations, setAction, showToast]);
   useEffect(() => setCode(filters.code), [filters.code]);
   useEffect(() => setPageSizeDraft(String(filters.pageSize)), [filters.pageSize]);
   useEffect(() => { if (code === filters.code) return undefined; const timer = window.setTimeout(() => setParams(query({ ...filters, code, availability: filters.availability, page: 1 })), 600); return () => window.clearTimeout(timer); }, [code, filters, setParams]);
@@ -175,6 +218,17 @@ export function ProductsPage() {
         </FilterBar>
       </div>
     </div>
+    {selectingRecommendations && <section aria-label="Selección para compartir"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pw-line bg-pw-surface px-3 py-2">
+      <span role="status" className="text-sm text-pw-muted">
+        {recommendations.length} de {recommendationLimit} presentaciones
+      </span>
+      <button type="button" aria-haspopup="dialog" disabled={!recommendations.length}
+        className="min-h-11 rounded-lg bg-pw-ink px-3 text-sm font-bold text-pw-surface hover:opacity-85 focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-50"
+        onClick={() => setReviewingRecommendations(true)}>Revisar selección</button>
+    </section>}
+    {reviewingRecommendations && <RecommendationReview items={recommendations} onRemove={removeRecommendation}
+      onClose={() => setReviewingRecommendations(false)} />}
     {loading ? <LoadingState /> : null}{!loading && error?.forbidden ? <ErrorState title="Acceso restringido" description="No tienes permiso para ver los productos." /> : null}{!loading && error && !error.forbidden ? <ErrorState title="No pudimos cargar los productos" description={error.detail} onRetry={() => setRetry((value) => value + 1)} /> : null}
     {!loading && !error && products?.totalCount === 0 ? <EmptyState title={activeFilters ? "No hay productos que coincidan" : "Aún no hay productos"} description="Prueba con otros filtros o restablece los valores." /> : null}
     {!error && products && products.totalCount > 0 && <>
@@ -191,8 +245,8 @@ export function ProductsPage() {
           <div role="group" aria-label="Agrupar por"
             className="inline-flex shrink-0 gap-0.5 rounded-xl border border-pw-line bg-pw-canvas p-0.5 max-[360px]:col-span-2">
             {([{ value: "product", label: "Producto" }, { value: "presentation", label: "Presentación" }] as const).map(option =>
-              <button key={option.value} type="button" aria-pressed={group === option.value}
-                className="min-h-11 flex-1 rounded-lg border border-transparent px-2.5 text-xs font-bold text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep sm:px-3"
+              <button key={option.value} type="button" aria-pressed={group === option.value} disabled={selectingRecommendations && option.value === "product"}
+                className="min-h-11 flex-1 rounded-lg border border-transparent px-2.5 text-xs font-bold text-pw-muted hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:border-pw-line aria-pressed:bg-pw-surface aria-pressed:text-pw-brand-deep disabled:opacity-40 sm:px-3"
                 onClick={() => setGroup(option.value)}>{option.label}</button>)}
           </div>
           <ProductViewSwitcher view={view} onChange={setView} />
@@ -288,7 +342,7 @@ function isCompactProductsViewport() {
 
 function ProductsTable({ products, cache, group, ...actions }: ProductListingProps) {
   const compact = useSyncExternalStore(subscribeToCompactProducts, isCompactProductsViewport, () => false);
-  const { onVariants, onCatalogPublication, onProductMovement, onManageImages, onManagePrice, onViewPhotos } = actions;
+  const { recommendationControl, onVariants, onCatalogPublication, onProductMovement, onManageImages, onManagePrice, onViewPhotos } = actions;
   const rows = group === "presentation"
     ? products.flatMap(product => product.presentations.map(presentation => ({ product, presentation })))
     : products.map(product => ({ product, presentation: undefined }));
@@ -323,6 +377,7 @@ function ProductsTable({ products, cache, group, ...actions }: ProductListingPro
               <span className="sr-only">Tallas: </span>{sizes || "Sin tallas"}
             </p>
           </div>
+          {presentation && recommendationControl && <div className="col-span-2">{recommendationControl(product, presentation)}</div>}
           <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-pw-line pt-2">
             <span className="rounded-md bg-pw-canvas px-2 py-1 text-xs font-semibold tabular-nums text-pw-muted">
               <strong className="text-sm font-extrabold text-pw-ink">{available}</strong> {available === 1 ? "disponible" : "disponibles"}
@@ -382,7 +437,8 @@ function ProductsTable({ products, cache, group, ...actions }: ProductListingPro
               </div>
             </td>
             <td className="px-3 py-2.5">
-              <span className="block wrap-break-word font-medium text-pw-muted">{names || "-"}</span>
+              {presentation && recommendationControl ? recommendationControl(product, presentation)
+                : <span className="block wrap-break-word font-medium text-pw-muted">{names || "-"}</span>}
             </td>
             <td className="px-2 py-2.5 text-center tabular-nums text-pw-muted">{productSizeNames(item).join(" · ") || "—"}</td>
             <td className="whitespace-nowrap px-2 py-2.5 text-center tabular-nums text-pw-muted"
@@ -604,7 +660,7 @@ function ProductGrid({ products, group, ...cardProps }: GridProps & { products: 
   </section>;
 }
 
-function GridCard({ product, presentation, cache, onVariants, onViewPhotos, onCatalogPublication, onProductMovement, onManageImages, onManagePrice }:
+function GridCard({ product, presentation, cache, recommendationControl, onVariants, onViewPhotos, onCatalogPublication, onProductMovement, onManageImages, onManagePrice }:
   GridProps & { product: ProductDTO; presentation?: Presentation }) {
   const presentationName = presentation?.name?.trim();
   const label = ["Código " + product.code, presentationName].filter(Boolean).join(" · ");
@@ -635,6 +691,7 @@ function GridCard({ product, presentation, cache, onVariants, onViewPhotos, onCa
           <strong className="font-extrabold">{orderedSizes.join(" · ")}</strong>
         </> : <span className="font-semibold text-pw-muted">Sin tallas disponibles</span>}
       </p>
+      {presentation && recommendationControl?.(product, presentation)}
       <div className="mt-auto flex items-center gap-1.5 border-t border-pw-line pt-2">
         <button type="button" aria-label={"Ver variantes de " + label}
           className="min-h-10 min-w-0 flex-1 rounded-lg border border-pw-line px-1 text-xs font-extrabold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-pw-brand"

@@ -652,6 +652,15 @@
   .pw-drawer .pw-profile-chevron { display: block; }
 }
 
+@media (max-width: 480px) {
+  .pw-topbar:has(.pw-products-header-actions) {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pw-topbar:has(.pw-products-header-actions) .pw-topbar-heading { flex-basis: 100%; }
+}
+
 @media (max-width: 520px) {
   .pw-topbar-heading {
     min-width: 0;
