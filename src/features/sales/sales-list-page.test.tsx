@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { SalesListPage } from './sales-list-page';
@@ -37,6 +37,23 @@ it('abre la ficha de la clienta desde la lista de ventas', async () => {
   expect(screen.getByText('12345678')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar ficha' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('filtra por selección pendiente desde la primera página y permite limpiar el filtro', async () => {
+  render(<MemoryRouter initialEntries={['/sales?page=2']}><SalesListPage /></MemoryRouter>);
+  await screen.findByText('No hay ventas en este periodo');
+  fireEvent.click(screen.getByRole('button', { name: 'Más filtros' }));
+  const selection = screen.getByRole('button', { name: 'Selección pendiente' });
+  fireEvent.click(selection);
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Solo pendientes' }));
+  await waitFor(() => expect(api.getSales).toHaveBeenLastCalledWith(api.request, expect.objectContaining({
+    page: 1, hasPendingSelection: true,
+  })));
+  fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+  expect(selection).toHaveTextContent('Todas');
+  await waitFor(() => expect(api.getSales).toHaveBeenLastCalledWith(api.request, expect.objectContaining({
+    hasPendingSelection: false,
+  })));
 });
 
 describe('filtros de ventas', () => {

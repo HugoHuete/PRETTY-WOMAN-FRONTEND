@@ -23,7 +23,70 @@ const currency = new Intl.NumberFormat("es-NI", { style: "currency", currency: "
 const saleTone = (id: number) => ({ 1: "warning", 2: "info", 3: "info", 4: "info", 5: "success", 6: "danger" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";
 const paymentTone = (id: number) => ({ 1: "danger", 2: "warning", 3: "success", 4: "neutral" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";
 function catalogName(id: number, fallback: string | null, options: readonly { id: number; name: string }[]) { return options.find((option) => option.id === id)?.name ?? fallback ?? "—"; }
-function saleDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }).format(date); }
+const dateTime = new Intl.DateTimeFormat("es-NI", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit",
+});
+const saleCount = new Intl.NumberFormat("es-NI");
+const saleColumns = ["Venta", "Clienta y canal", "Estado", "Pago", "Total"] as const;
+
+function SalesTable({ sales, onClient }: { sales: SaleRecord[]; onClient: (id: number) => void }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-pw-line bg-pw-surface">
+      <table role="table" aria-label="Ventas registradas" className="block w-full text-left text-sm md:table">
+        <thead role="rowgroup" className="sr-only text-xs font-semibold text-pw-muted md:not-sr-only md:table-header-group md:bg-pw-canvas">
+          <tr role="row">
+            {saleColumns.map((heading) => (
+              <th key={heading} role="columnheader" scope="col" className={`border-b border-pw-line px-4 py-3 ${heading === "Total" ? "text-right" : ""}`}>
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className="block divide-y divide-pw-line md:table-row-group">
+          {sales.map((sale) => {
+            const { clientId } = sale;
+            const date = new Date(sale.saleDate);
+            const validDate = !Number.isNaN(date.getTime());
+            return (
+              <tr key={sale.id} role="row" className="grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 px-4 py-3.5 md:table-row md:p-0 md:even:bg-pw-canvas/50 md:hover:bg-pw-canvas md:focus-within:bg-pw-canvas">
+                <th role="rowheader" scope="row" className="min-w-0 text-left font-normal align-middle md:px-4 md:py-2">
+                  <Link aria-label={`Ver venta #${sale.id}`} to={`/sales/${sale.id}`} className="inline-flex min-h-8 items-center rounded-sm font-extrabold tabular-nums text-pw-brand-deep hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand-deep">
+                    #{sale.id}
+                  </Link>
+                  <time dateTime={validDate ? date.toISOString() : undefined} className="block text-xs text-pw-muted tabular-nums">
+                    {validDate ? dateTime.format(date) : sale.saleDate}
+                  </time>
+                </th>
+                <td role="cell" className="col-span-2 min-w-0 break-words align-middle md:px-4 md:py-2">
+                  {clientId !== null ? (
+                    <button type="button" aria-haspopup="dialog" onClick={() => onClient(clientId)} className="min-h-9 rounded-sm text-left font-semibold text-pw-ink underline decoration-pw-brand/50 underline-offset-4 hover:text-pw-brand-deep focus-visible:outline-2 focus-visible:outline-pw-brand-deep">
+                      {sale.clientName || "Ver clienta"}
+                    </button>
+                  ) : <div className={sale.clientName ? "font-semibold" : "text-xs text-pw-muted"}>{sale.clientName || "Sin clienta"}</div>}
+                  <div className="text-xs text-pw-muted">{catalogName(sale.saleChannelId, sale.saleChannelName, saleChannels)}</div>
+                </td>
+                <td role="cell" className="min-w-0 align-middle md:px-4 md:py-2">
+                  <div className="mb-1 text-xs text-pw-muted md:hidden" aria-hidden="true">Estado</div>
+                  <div className="flex flex-wrap items-start gap-1">
+                    <StatusBadge tone={saleTone(sale.saleStatusId)}>{catalogName(sale.saleStatusId, sale.saleStatusName, saleStatuses)}</StatusBadge>
+                    {sale.hasPendingSelection && <StatusBadge tone="warning">Selección pendiente</StatusBadge>}
+                  </div>
+                </td>
+                <td role="cell" className="min-w-0 align-middle md:px-4 md:py-2">
+                  <div className="mb-1 text-xs text-pw-muted md:hidden" aria-hidden="true">Pago</div>
+                  <StatusBadge tone={paymentTone(sale.salePaymentStatusId)}>{catalogName(sale.salePaymentStatusId, sale.salePaymentStatusName, paymentStatuses)}</StatusBadge>
+                </td>
+                <td role="cell" className="col-start-2 row-start-1 min-w-0 break-words pt-1 text-right text-base font-extrabold tabular-nums align-middle md:px-4 md:py-2">
+                  {currency.format(sale.total)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function SalesListPage() {
   const { request, session } = useAuth();
@@ -35,7 +98,7 @@ export function SalesListPage() {
   const navigationType = useNavigationType();
   const [dateResetKey, setDateResetKey] = useState(0);
   const filters = useMemo(() => readSalesFilters(params), [params]);
-  const activeAdvancedFilters = advancedSalesFilterKeys.filter((key) => filters[key]).length;
+  const activeAdvancedFilters = advancedSalesFilterKeys.filter((key) => filters[key]).length + Number(filters.hasPendingSelection);
   const [showAdvanced, setShowAdvanced] = useState(activeAdvancedFilters > 0);
   const [advancedDraft, setAdvancedDraft] = useState<{ values: AdvancedFilters; pending: boolean } | null>(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof getSales>> | null>(null);
@@ -46,11 +109,11 @@ export function SalesListPage() {
   useEffect(() => { setHeading({ title: "Ventas", breadcrumbs: null }); return () => setHeading(null); }, [setHeading]);
   useEffect(() => {
     setAction(
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to="/sales/post-sale" className="inline-flex min-h-11 items-center rounded-lg border border-pw-line bg-white px-4 text-sm font-extrabold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2">
+      <div className="pw-sales-header-actions flex min-w-0 flex-wrap items-center gap-2">
+        <Link to="/sales/post-sale" className="inline-flex min-h-11 items-center rounded-lg border border-pw-line bg-pw-surface px-3 text-xs font-extrabold text-pw-ink hover:bg-pw-brand-soft sm:px-4 sm:text-sm focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2">
           Cambios y devoluciones
         </Link>
-        <Link to="/sales/new" className="inline-flex min-h-11 items-center rounded-lg bg-pw-brand px-4 text-sm font-extrabold text-white hover:bg-pw-brand-deep focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2">
+        <Link to="/sales/new" className="inline-flex min-h-11 items-center rounded-lg bg-pw-brand px-3 text-xs font-extrabold text-white hover:bg-pw-brand-deep sm:px-4 sm:text-sm focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2">
           Nueva venta
         </Link>
       </div>,
@@ -97,9 +160,9 @@ export function SalesListPage() {
     setAdvancedDraft({ values: { ...advancedValues, [key]: value }, pending: true });
   };
   const advancedLabel = showAdvanced ? "Menos filtros" : "Más filtros";
-  return <div className="space-y-5">
+  return <div className="space-y-4">
     <FilterBar
-      className="sm:grid sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
+      className="min-[375px]:grid! min-[375px]:grid-cols-2 items-end xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
       aria-label="Filtros de ventas"
       onSubmit={(event) => event.preventDefault()}
     >
@@ -107,7 +170,7 @@ export function SalesListPage() {
       {select("sale-status", "Estado de venta", filters.saleStatusId, saleStatuses, "saleStatusId")}
       {select("payment-status", "Estado de pago", filters.salePaymentStatusId, paymentStatuses, "salePaymentStatusId")}
       {select("sale-channel", "Canal", filters.saleChannelId, saleChannels, "saleChannelId")}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <button type="button" aria-label={activeAdvancedFilters ? `${advancedLabel} (${activeAdvancedFilters})` : advancedLabel} title={advancedLabel} aria-expanded={showAdvanced} aria-controls="sales-advanced-filters" onClick={() => setShowAdvanced((value) => !value)} className="relative grid size-11 place-items-center rounded-lg border border-pw-line bg-white text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-pw-brand aria-expanded:border-pw-brand aria-expanded:bg-pw-brand-soft aria-expanded:text-pw-brand-deep">
           <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 5h16l-6 7v5l-4 2v-7z" />
@@ -119,7 +182,7 @@ export function SalesListPage() {
         <button type="button" aria-label="Limpiar filtros" title="Limpiar filtros" onClick={() => {
           setDateResetKey((key) => key + 1);
           setAdvancedDraft(null);
-          update({ startDate: "", endDate: "", saleStatusId: "", salePaymentStatusId: "", saleChannelId: "", productCode: "", clientName: "", clientPhone: "", clientInstagramUser: "", clientMessengerUser: "" });
+          update({ hasPendingSelection: false, startDate: "", endDate: "", saleStatusId: "", salePaymentStatusId: "", saleChannelId: "", productCode: "", clientName: "", clientPhone: "", clientInstagramUser: "", clientMessengerUser: "" });
         }} className="grid size-11 place-items-center rounded-lg border border-pw-line bg-white text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-pw-brand">
           <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 11a8 8 0 1 1 1.9 6.2M4 5v6h6" />
@@ -127,7 +190,11 @@ export function SalesListPage() {
         </button>
       </div>
       <div id="sales-advanced-filters" hidden={!showAdvanced} className="col-span-full border-t border-pw-line pt-3">
-        {showAdvanced ? <AdvancedSalesFilters filters={advancedValues} onChange={updateAdvanced} /> : null}
+        {showAdvanced ? (
+          <AdvancedSalesFilters filters={advancedValues} onChange={updateAdvanced}
+            hasPendingSelection={filters.hasPendingSelection}
+            onPendingSelectionChange={(hasPendingSelection) => update({ hasPendingSelection })} />
+        ) : null}
       </div>
     </FilterBar>
     {loading ? <LoadingState /> : null}
@@ -135,19 +202,26 @@ export function SalesListPage() {
     {!loading && error && !error.forbidden ? <ErrorState title="No pudimos cargar las ventas" description={error.message} onRetry={() => setRetry((value) => value + 1)} /> : null}
     {!loading && !error && result?.totalCount === 0 ? <EmptyState title={activeAdvancedFilters ? "No hay ventas que coincidan" : "No hay ventas en este periodo"} description={activeAdvancedFilters ? "Ajusta los filtros o amplía el rango de fechas." : "Prueba con otras fechas o registra una venta nueva."} action={<Link to="/sales/new" className="inline-flex min-h-11 items-center rounded-lg bg-pw-brand px-4 font-extrabold text-white">Registrar venta</Link>} /> : null}
     {!loading && !error && result && result.totalCount > 0 ? <>
-      <div className="overflow-x-auto rounded-xl border border-pw-line bg-white"><table aria-label="Ventas registradas" className="w-full min-w-[900px] text-left text-sm"><thead className="bg-pw-brand-soft text-xs uppercase text-pw-ink"><tr>{["Referencia", "Fecha", "Clienta", "Canal", "Estado", "Pago", "Total"].map((head) => <th key={head} scope="col" className={"border-b border-pw-brand/35 px-4 py-3.5 font-extrabold " + (head === "Total" ? "text-center" : "")}>{head}</th>)}</tr></thead><tbody className="divide-y divide-pw-line">{result.items.map((sale: SaleRecord) => <tr key={sale.id} className="hover:bg-pw-canvas/70"><td className="px-4 py-3 font-extrabold text-pw-brand-deep"><Link aria-label={`Ver venta #${sale.id}`} to={`/sales/${sale.id}`} className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand">#{sale.id}</Link></td><td className="whitespace-nowrap px-4 py-3">{saleDate(sale.saleDate)}</td><td className="px-4 py-3">{sale.clientId !== null ? <button type="button" aria-haspopup="dialog" onClick={() => setClientId(sale.clientId)} className="min-h-10 text-left font-semibold text-pw-brand-deep underline decoration-pw-brand/50 underline-offset-4 hover:decoration-pw-brand focus-visible:outline-2 focus-visible:outline-pw-brand">{sale.clientName || "Ver clienta"}</button> : sale.clientName || "-"}</td><td className="px-4 py-3">{catalogName(sale.saleChannelId, sale.saleChannelName, saleChannels)}</td><td className="px-4 py-3"><div className="flex flex-col items-start gap-1"><StatusBadge tone={saleTone(sale.saleStatusId)}>{catalogName(sale.saleStatusId, sale.saleStatusName, saleStatuses)}</StatusBadge>{sale.hasPendingSelection ? <StatusBadge tone="warning">Selección pendiente</StatusBadge> : null}</div></td><td className="px-4 py-3"><StatusBadge tone={paymentTone(sale.salePaymentStatusId)}>{catalogName(sale.salePaymentStatusId, sale.salePaymentStatusName, paymentStatuses)}</StatusBadge></td><td className="whitespace-nowrap px-4 py-3 text-center font-extrabold">{currency.format(sale.total)}</td></tr>)}</tbody></table></div>
-      <Pagination page={result.page} totalPages={result.totalPages} onPageChange={(page) => update({ page })} />
+      <section aria-label="Resultados de ventas" className="space-y-3">
+        <p className="px-1 text-sm font-bold text-pw-ink">
+          {saleCount.format(result.totalCount)} {result.totalCount === 1 ? "venta" : "ventas"}
+        </p>
+        <SalesTable sales={result.items} onClient={setClientId} />
+        <Pagination appearance="panel" page={result.page} totalPages={result.totalPages} onPageChange={(page) => update({ page })} />
+      </section>
     </> : null}
     {clientId !== null ? <ShipmentClientDialog key={clientId} clientId={clientId} isAdmin={isAdmin} request={request} onClose={() => setClientId(null)} /> : null}
   </div>;
 }
 
-function AdvancedSalesFilters({ filters, onChange }: {
+function AdvancedSalesFilters({ filters, onChange, hasPendingSelection, onPendingSelectionChange }: {
   filters: AdvancedFilters;
   onChange: (key: keyof AdvancedFilters, value: string) => void;
+  hasPendingSelection: boolean;
+  onPendingSelectionChange: (enabled: boolean) => void;
 }) {
   const inputClass = "min-h-11 w-full rounded-lg border border-pw-line bg-white px-3 text-sm font-medium text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand";
-  return <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-5">
+  return <div className="grid items-end gap-3 min-[375px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
     <label className="grid min-w-0 gap-1.5 text-xs font-extrabold text-pw-muted">
       Código de producto
       <input name="productCode" inputMode="numeric" maxLength={10} value={filters.productCode} onChange={(event) => onChange("productCode", event.target.value)} className={inputClass} />
@@ -167,6 +241,13 @@ function AdvancedSalesFilters({ filters, onChange }: {
     <label className="grid min-w-0 gap-1.5 text-xs font-extrabold text-pw-muted">
       Usuario de Messenger
       <input name="clientMessengerUser" maxLength={150} value={filters.clientMessengerUser} onChange={(event) => onChange("clientMessengerUser", event.target.value)} className={inputClass} />
+    </label>
+    <label htmlFor="sale-pending-selection" className="grid min-w-0 gap-1.5 text-xs font-extrabold text-pw-muted">
+      Selección pendiente
+      <SelectControl id="sale-pending-selection" aria-label="Selección pendiente"
+        value={hasPendingSelection ? "true" : ""}
+        options={[{ value: "", label: "Todas" }, { value: "true", label: "Solo pendientes" }]}
+        onChange={(event) => onPendingSelectionChange(event.target.value === "true")} />
     </label>
   </div>;
 }

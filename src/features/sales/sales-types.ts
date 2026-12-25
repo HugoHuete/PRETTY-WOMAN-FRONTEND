@@ -30,6 +30,7 @@ export type SaleRecord = {
 };
 
 export type SalesFilters = {
+  hasPendingSelection: boolean;
   page: number;
   pageSize: number;
   startDate: string;

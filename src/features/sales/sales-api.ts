@@ -96,6 +96,7 @@ export async function getSales(request: AuthRequest, filters: SalesFilters) {
     pageSize: filters.pageSize,
     startDate: filters.startDate ? localDayBoundary(filters.startDate, false) : undefined,
     endDate: filters.endDate ? localDayBoundary(filters.endDate, true) : undefined,
+    hasPendingSelection: filters.hasPendingSelection ? "true" : undefined,
     saleStatusId: filters.saleStatusId,
     salePaymentStatusId: filters.salePaymentStatusId,
     saleChannelId: filters.saleChannelId,

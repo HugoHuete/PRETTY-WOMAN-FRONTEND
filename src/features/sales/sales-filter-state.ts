@@ -18,6 +18,7 @@ export function localTodayDate(now = new Date()) {
 export const defaultSalesFilters = (): SalesFilters => {
   const today = localTodayDate();
   return {
+    hasPendingSelection: false,
     page: 1,
     pageSize: salesPageSize,
     startDate: today,
@@ -61,6 +62,7 @@ export function readSalesFilters(params: URLSearchParams): SalesFilters {
   const validProductCode = /^\d{1,10}$/.test(productCode) && Number(productCode) <= 2147483647;
 
   return {
+    hasPendingSelection: params.get("hasPendingSelection") === "true",
     page: positiveInteger(params.get("page"), defaults.page),
     pageSize,
     startDate,
@@ -82,6 +84,7 @@ export function buildSalesSearchParams(filters: SalesFilters) {
   params.set("pageSize", String(filters.pageSize));
   params.set("startDate", filters.startDate);
   params.set("endDate", filters.endDate);
+  if (filters.hasPendingSelection) params.set("hasPendingSelection", "true");
   if (filters.saleStatusId) params.set("saleStatusId", filters.saleStatusId);
   if (filters.salePaymentStatusId) params.set("salePaymentStatusId", filters.salePaymentStatusId);
   if (filters.saleChannelId) params.set("saleChannelId", filters.saleChannelId);
