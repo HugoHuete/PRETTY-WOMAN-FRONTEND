@@ -16,7 +16,7 @@ import type { Loan, LoanOwner, LoanPayment } from "./loans-types";
 function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleDateString("es-NI", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function formatAmount(value: number, currency: "NIO" | "USD" = "NIO") {
@@ -26,12 +26,12 @@ function formatAmount(value: number, currency: "NIO" | "USD" = "NIO") {
 
 function paymentColumns(onEdit: (payment: LoanPayment) => void): DataTableColumn<LoanPayment>[] {
   return [
-    { key: "date", header: "Fecha", render: (payment) => <time dateTime={payment.paymentDate}>{formatDate(payment.paymentDate)}</time> },
-    { key: "principal", header: "Abono al principal", render: (payment) => <span className="whitespace-nowrap tabular-nums">{formatAmount(payment.amount)}</span> },
-    { key: "interest", header: "Intereses", render: (payment) => <span className="whitespace-nowrap tabular-nums">{formatAmount(payment.interestAmount)}</span> },
-    { key: "total", header: "Total", render: (payment) => <span className="whitespace-nowrap font-bold tabular-nums">{formatAmount(payment.totalAmount)}</span> },
-    { key: "comments", header: "Comentarios", render: (payment) => <span className="block max-w-[18rem] whitespace-normal text-pw-muted">{payment.comments || "—"}</span> },
-    { key: "edit", header: "Acción", render: (payment) => <button aria-label={`Editar pago ${payment.id}`} className="inline-flex min-h-10 items-center rounded-lg border border-pw-line px-3 text-xs font-extrabold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2" onClick={() => onEdit(payment)} type="button">Editar</button> },
+    { key: "date", header: "Fecha", render: (payment) => <time className="whitespace-nowrap tabular-nums text-pw-muted" dateTime={payment.paymentDate}>{formatDate(payment.paymentDate)}</time> },
+    { key: "principal", header: "Abono al principal", align: "right", render: (payment) => <span className="whitespace-nowrap tabular-nums">{formatAmount(payment.amount)}</span> },
+    { key: "interest", header: "Intereses", align: "right", render: (payment) => <span className="whitespace-nowrap tabular-nums">{formatAmount(payment.interestAmount)}</span> },
+    { key: "total", header: "Total", align: "right", render: (payment) => <span className="whitespace-nowrap font-bold tabular-nums">{formatAmount(payment.totalAmount)}</span> },
+    { key: "comments", header: "Comentarios", render: (payment) => <span className="block max-w-[18rem] whitespace-normal wrap-anywhere text-pw-muted">{payment.comments || "—"}</span> },
+    { key: "edit", header: "Acción", align: "right", render: (payment) => <button aria-label={`Editar pago ${payment.id}`} className="inline-flex min-h-10 items-center rounded-lg border border-pw-line px-3 text-xs font-extrabold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2" onClick={() => onEdit(payment)} type="button">Editar</button> },
   ];
 }
 
@@ -142,28 +142,53 @@ export function LoanDetailPage() {
       <button className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-extrabold text-pw-ink hover:bg-pw-canvas disabled:opacity-60" disabled={isLoadingOwners} onClick={() => void loadOwnersForEdit()} type="button">{isLoadingOwners ? "Cargando…" : "Editar préstamo"}</button>
       <button className="min-h-10 rounded-lg border border-red-200 px-3 text-sm font-extrabold text-red-700 hover:bg-red-50" onClick={() => { setDeleteError(null); setIsDeleteOpen(true); }} type="button">Eliminar préstamo</button>
     </div> : null}
-    <section aria-label="Resumen del préstamo" className="rounded-xl border border-pw-line bg-white p-5">
-      <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryValue label="Responsable" value={loan.loanOwnerName} />
-        <div><dt className="text-xs font-extrabold uppercase tracking-wide text-pw-muted">Estado</dt><dd className="mt-1"><StatusBadge tone={loan.isActive ? "success" : "neutral"}>{loan.isActive ? "Activo" : "Cerrado"}</StatusBadge></dd></div>
-        <SummaryValue label="Fecha del préstamo" value={formatDate(loan.loanDate)} />
-        <SummaryValue label="Monto inicial" value={formatAmount(loan.initialAmount)} />
-        <SummaryValue label="Equivalente inicial (USD)" value={formatAmount(loan.initialAmountUsd, "USD")} />
-        <SummaryValue label="Saldo pendiente" value={formatAmount(loan.balance)} />
-        <SummaryValue label="Intereses pagados" value={formatAmount(loan.interestPaidAmount)} />
+    <section aria-label="Resumen del préstamo" className="rounded-xl border border-pw-line bg-pw-surface">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="wrap-anywhere text-lg font-extrabold text-pw-ink">{loan.loanOwnerName}</h2>
+          <p className="mt-0.5 text-sm text-pw-muted">
+            Fecha del préstamo <time className="ml-1 whitespace-nowrap tabular-nums" dateTime={loan.loanDate}>{formatDate(loan.loanDate)}</time>
+          </p>
+        </div>
+        <StatusBadge tone={loan.isActive ? "success" : "neutral"}>{loan.isActive ? "Activo" : "Cerrado"}</StatusBadge>
+      </header>
+      <dl className="grid divide-y divide-pw-line border-y border-pw-line bg-pw-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="bg-pw-brand-soft px-4 py-3 sm:px-5">
+          <dt className="text-sm font-semibold text-pw-ink">Saldo pendiente</dt>
+          <dd className="mt-1 wrap-anywhere text-xl font-extrabold tabular-nums text-pw-ink">{formatAmount(loan.balance)}</dd>
+        </div>
+        <div className="px-4 py-3 sm:px-5">
+          <dt className="text-sm font-medium text-pw-muted">Monto inicial</dt>
+          <dd className="mt-1 wrap-anywhere font-bold tabular-nums text-pw-ink">{formatAmount(loan.initialAmount)}</dd>
+          <dd className="text-xs tabular-nums text-pw-muted">{formatAmount(loan.initialAmountUsd, "USD")}</dd>
+        </div>
+        <div className="px-4 py-3 sm:px-5">
+          <dt className="text-sm font-medium text-pw-muted">Intereses pagados</dt>
+          <dd className="mt-1 wrap-anywhere font-bold tabular-nums text-pw-ink">{formatAmount(loan.interestPaidAmount)}</dd>
+        </div>
+      </dl>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 sm:grid-cols-3 sm:px-5">
         <SummaryValue label="Tipo de cambio" value={`C$ ${new Intl.NumberFormat("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(loan.exchangeRate)} por USD`} />
         <SummaryValue label="Registrado" value={formatDate(loan.createdAt)} />
-        <SummaryValue label="Cerrado" value={formatDate(loan.closedAt)} />
-        <div className="sm:col-span-2 lg:col-span-4"><dt className="text-xs font-extrabold uppercase tracking-wide text-pw-muted">Comentarios</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-pw-ink">{loan.comments || "—"}</dd></div>
+        {loan.closedAt ? <SummaryValue label="Cerrado" value={formatDate(loan.closedAt)} /> : null}
+        {loan.comments?.trim() ? (
+          <div className="col-span-full border-t border-pw-line pt-3">
+            <dt className="text-xs font-semibold text-pw-muted">Comentarios</dt>
+            <dd className="mt-1 whitespace-pre-wrap wrap-anywhere text-sm text-pw-ink">{loan.comments}</dd>
+          </div>
+        ) : null}
       </dl>
     </section>
-    <section aria-labelledby="loan-payments-title" className="space-y-4 rounded-xl border border-pw-line bg-white p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h2 className="text-lg font-black text-pw-ink" id="loan-payments-title">Historial de pagos</h2><p className="text-sm text-pw-muted">{payments.length} {payments.length === 1 ? "pago registrado" : "pagos registrados"}</p></div>
-      {payments.length ? <DataTable caption={`Pagos del préstamo ${loan.id}`} columns={paymentColumns((payment) => { setSelectedPayment(payment); setPaymentDialogOpen(true); })} rows={payments} rowKey={(payment) => String(payment.id)} /> : <EmptyState title="Aún no hay pagos" description="Los pagos registrados para este préstamo aparecerán aquí." />}
+    <section aria-labelledby="loan-payments-title" className="space-y-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-base font-extrabold text-pw-ink" id="loan-payments-title">Historial de pagos</h2>
+        <p className="text-sm text-pw-muted">{payments.length} {payments.length === 1 ? "pago registrado" : "pagos registrados"}</p>
+      </div>
+      {payments.length ? <DataTable compact caption={`Pagos del préstamo ${loan.id}`} columns={paymentColumns((payment) => { setSelectedPayment(payment); setPaymentDialogOpen(true); })} rows={payments} rowKey={(payment) => String(payment.id)} /> : <EmptyState title="Aún no hay pagos" description="Los pagos registrados para este préstamo aparecerán aquí." />}
     </section>
   </div>;
 }
 
 function SummaryValue({ label, value }: { label: string; value: string }) {
-  return <div><dt className="text-xs font-extrabold uppercase tracking-wide text-pw-muted">{label}</dt><dd className="mt-1 text-sm font-semibold tabular-nums text-pw-ink">{value}</dd></div>;
+  return <div><dt className="text-xs font-semibold text-pw-muted">{label}</dt><dd className="mt-1 text-sm font-semibold tabular-nums text-pw-ink">{value}</dd></div>;
 }

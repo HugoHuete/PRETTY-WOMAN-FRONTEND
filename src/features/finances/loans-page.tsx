@@ -42,7 +42,7 @@ function paramsFromFilters(filters: LoanFilters) {
 function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString("es-NI", { day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleDateString("es-NI", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function formatCurrency(value: number, currency: "NIO" | "USD") {
@@ -50,16 +50,35 @@ function formatCurrency(value: number, currency: "NIO" | "USD") {
   return currency === "NIO" ? `C$ ${formatted}` : `US$ ${formatted}`;
 }
 
-function loanColumns(): DataTableColumn<Loan>[] {
+const paymentMonth = new Intl.DateTimeFormat("es-NI", {
+  timeZone: "America/Managua",
+  year: "numeric",
+  month: "2-digit",
+});
+
+function loanColumns(now = new Date()): DataTableColumn<Loan>[] {
+  const currentMonth = paymentMonth.format(now);
   return [
-    { key: "owner", header: "Responsable", render: (loan) => <Link className="font-bold text-pw-brand-deep underline-offset-4 hover:underline" to={`/finances/loans/${loan.id}`}>{loan.loanOwnerName}</Link> },
-    { key: "date", header: "Fecha", render: (loan) => <time dateTime={loan.loanDate}>{formatDate(loan.loanDate)}</time> },
-    { key: "initial-amount", header: "Monto inicial (C$)", render: (loan) => <span className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(loan.initialAmount, "NIO")}</span> },
-    { key: "initial-usd", header: "Equivalente (USD)", render: (loan) => <span className="whitespace-nowrap tabular-nums">{formatCurrency(loan.initialAmountUsd, "USD")}</span> },
-    { key: "balance", header: "Saldo pendiente", render: (loan) => <span className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(loan.balance, "NIO")}</span> },
-    { key: "interest", header: "Intereses pagados", render: (loan) => <span className="whitespace-nowrap tabular-nums">{formatCurrency(loan.interestPaidAmount, "NIO")}</span> },
-    { key: "status", header: "Estado", render: (loan) => <StatusBadge tone={loan.isActive ? "success" : "neutral"}>{loan.isActive ? "Activo" : "Cerrado"}</StatusBadge> },
-    { key: "detail", header: "Detalle", render: (loan) => <Link className="inline-flex min-h-10 items-center rounded-lg border border-pw-line px-3 text-xs font-extrabold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2" to={`/finances/loans/${loan.id}`}>Ver</Link> },
+    { key: "owner", header: "Responsable", render: (loan) => <Link className="font-bold text-pw-ink underline-offset-4 hover:text-pw-brand-deep hover:underline" to={`/finances/loans/${loan.id}`}>{loan.loanOwnerName}</Link> },
+    { key: "date", header: "Fecha", render: (loan) => <time className="whitespace-nowrap tabular-nums text-pw-muted" dateTime={loan.loanDate}>{formatDate(loan.loanDate)}</time> },
+    { key: "initial-amount", header: "Monto inicial (C$)", align: "right", render: (loan) => <span className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(loan.initialAmount, "NIO")}</span> },
+    { key: "initial-usd", header: "Equivalente (USD)", align: "right", render: (loan) => <span className="whitespace-nowrap tabular-nums">{formatCurrency(loan.initialAmountUsd, "USD")}</span> },
+    { key: "balance", header: "Saldo pendiente", align: "right", render: (loan) => <span className="whitespace-nowrap font-extrabold tabular-nums">{formatCurrency(loan.balance, "NIO")}</span> },
+    { key: "interest", header: "Intereses pagados", align: "right", render: (loan) => <span className="whitespace-nowrap tabular-nums">{formatCurrency(loan.interestPaidAmount, "NIO")}</span> },
+    {
+      key: "monthly-payment",
+      header: "Pago este mes",
+      align: "center",
+      render: (loan) => {
+        const hasPayment = loan.payments.some(({ paymentDate }) => {
+          const date = new Date(paymentDate);
+          return date <= now && paymentMonth.format(date) === currentMonth;
+        });
+        return <StatusBadge tone={hasPayment ? "success" : "neutral"}>{hasPayment ? "Sí" : "No"}</StatusBadge>;
+      },
+    },
+    { key: "status", header: "Estado", align: "center", render: (loan) => <StatusBadge tone={loan.isActive ? "success" : "neutral"}>{loan.isActive ? "Activo" : "Cerrado"}</StatusBadge> },
+    { key: "detail", header: "Detalle", align: "right", render: (loan) => <Link className="inline-flex min-h-10 items-center rounded-lg border border-pw-line px-3 text-xs font-extrabold text-pw-ink hover:bg-pw-brand-soft focus-visible:outline-3 focus-visible:outline-pw-brand-deep focus-visible:outline-offset-2" to={`/finances/loans/${loan.id}`}>Ver</Link> },
   ];
 }
 
@@ -153,7 +172,7 @@ export function LoansPage() {
     </FilterBar>
     {result.totalCount === 0 ? <section className="grid min-h-48 place-items-center rounded-xl border border-dashed border-pw-line bg-white p-8 text-center" role="status"><div><h2 className="text-lg font-extrabold text-pw-ink">{hasActiveFilters ? "No hay préstamos que coincidan" : "Aún no hay préstamos recibidos"}</h2><p className="mt-2 max-w-md text-sm text-pw-muted">{hasActiveFilters ? "Prueba con otros filtros o restablece los valores." : "Los préstamos que recibe el negocio aparecerán aquí."}</p>{hasEnabledOwners ? <button className="mt-4 min-h-11 rounded-lg bg-pw-brand px-4 text-sm font-extrabold text-white hover:bg-pw-brand-deep" onClick={() => setIsCreateOpen(true)} type="button">Nuevo préstamo</button> : null}</div></section> : <>
       <p aria-live="polite" className="text-sm text-pw-muted"><strong className="text-pw-ink">{result.totalCount} {result.totalCount === 1 ? "préstamo" : "préstamos"}</strong> encontrados</p>
-      <DataTable caption="Préstamos recibidos" columns={loanColumns()} rows={result.items} rowKey={(loan) => String(loan.id)} />
+      <DataTable compact caption="Préstamos recibidos" columns={loanColumns()} rows={result.items} rowKey={(loan) => String(loan.id)} />
       <Pagination page={result.page} totalPages={result.totalPages} onPageChange={(page) => setSearchParams(paramsFromFilters({ ...filters, page }))} />
     </>}
   </div>;

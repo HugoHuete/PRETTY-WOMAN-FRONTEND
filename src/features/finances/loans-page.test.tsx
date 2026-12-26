@@ -54,7 +54,7 @@ function mockLoans(items = [loan()], overrides: Record<string, unknown> = {}) {
   });
 }
 
-afterEach(() => { cleanup(); auth.request.mockReset(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); auth.request.mockReset(); });
 
 describe("LoansPage", () => {
   it("loads active loans by default and displays the agreed summary columns", async () => {
@@ -68,9 +68,28 @@ describe("LoansPage", () => {
     expect(screen.getByRole("columnheader", { name: "Equivalente (USD)" })).toBeVisible();
     expect(screen.getByRole("columnheader", { name: "Saldo pendiente" })).toBeVisible();
     expect(screen.getByRole("columnheader", { name: "Intereses pagados" })).toBeVisible();
+    expect(screen.getByRole("cell", { name: "10/10/2026" })).toBeVisible();
     expect(screen.getByText("C$ 5,000.00")).toBeVisible();
     expect(screen.getByText("US$ 125.00")).toBeVisible();
     expect(screen.getByText("C$ 4,000.00")).toBeVisible();
+  });
+
+  it("uses the payment date and the current month in Managua", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-05T18:00:00Z"));
+    mockLoans([
+      loan({ id: 1, loanOwnerName: "Pago en diciembre", payments: [{ paymentDate: "2026-12-01T06:00:00Z" }] }),
+      loan({ id: 2, loanOwnerName: "Pago en noviembre", payments: [{ paymentDate: "2026-12-01T05:59:59Z", createdAt: "2026-12-02T18:00:00Z" }] }),
+      loan({ id: 3, loanOwnerName: "Sin pagos" }),
+      loan({ id: 4, loanOwnerName: "Pago con fecha futura", payments: [{ paymentDate: "2026-12-07T18:00:00Z" }] }),
+    ]);
+    renderPage();
+
+    expect(await screen.findByRole("columnheader", { name: "Pago este mes" })).toBeVisible();
+    expect(within(screen.getByRole("row", { name: /Pago en diciembre/ })).getByRole("cell", { name: "Sí" })).toBeVisible();
+    for (const owner of [/Pago en noviembre/, /Sin pagos/, /Pago con fecha futura/]) {
+      expect(within(screen.getByRole("row", { name: owner })).getByRole("cell", { name: "No" })).toBeVisible();
+    }
   });
 
   it("applies status and owner filters and resets pagination", async () => {
