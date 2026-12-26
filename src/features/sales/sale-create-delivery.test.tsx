@@ -12,12 +12,52 @@ vi.mock('../../shared/ui/toast-context', () => ({ useToast: () => ({ showToast: 
 vi.mock('../../shared/finance/exchange-rate-provider', () => ({ useExchangeRate: () => ({ storeRate: 36 }) }));
 vi.mock('./sale-client-picker', () => ({ SaleClientPicker: ({ selectedClient }: { selectedClient: { name: string } | null }) => <div>{selectedClient?.name}</div> }));
 vi.mock('./sale-global-discount-dialog', () => ({ SaleGlobalDiscountDialog: () => null }));
-vi.mock('./sale-initial-payment', () => ({ SaleInitialPayment: () => null }));
+vi.mock('./sale-initial-payment', () => ({
+  SaleInitialPayment: ({ estimatedBalance }: { estimatedBalance: number }) => (
+    <button type="button" aria-keyshortcuts="Alt+Shift+P" disabled={estimatedBalance <= 0}>Agregar pago</button>
+  ),
+}));
 vi.mock('./sale-product-lines', () => ({ SaleProductLines: ({ lines }: { lines: { productVariantId: number; availableQuantity: number }[] }) => lines.map((line) => <output key={line.productVariantId} aria-label={`Stock de variante ${line.productVariantId}`}>{line.availableQuantity}</output>) }));
-vi.mock('./sale-product-picker', () => ({ SaleProductPicker: ({ onAdd, onImportCart }: { onAdd: (item: unknown) => void; onImportCart: () => void }) => <><button type="button" onClick={() => onAdd({ product: { name: 'Prenda', code: 10 }, variant: { id: 4, sizeName: 'M', availableQuantity: 2, salePrice: 100, discountedSalePrice: null, discountCampaignId: null }, presentationName: 'Azul', presentationVariants: [] })}>Prenda de prueba</button><button type="button" onClick={onImportCart}>Importar carrito</button></> }));
+vi.mock('./sale-product-picker', () => ({ SaleProductPicker: ({ onAdd, onImportCart }: { onAdd: (item: unknown) => void; onImportCart: () => void }) => <><button type="button" aria-keyshortcuts="Alt+Shift+A" onClick={() => onAdd({ product: { name: 'Prenda', code: 10 }, variant: { id: 4, sizeName: 'M', availableQuantity: 2, salePrice: 100, discountedSalePrice: null, discountCampaignId: null }, presentationName: 'Azul', presentationVariants: [] })}>Prenda de prueba</button><button type="button" onClick={onImportCart}>Importar carrito</button></> }));
 
 describe('crear venta con envío', () => {
   beforeEach(() => vi.clearAllMocks());
+  it('ejecuta los atajos de prendas y pagos solo cuando sus acciones están disponibles', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    render(<SaleCreatePage />);
+    const addProduct = screen.getByRole('button', { name: 'Prenda de prueba' });
+    const addPayment = screen.getByRole('button', { name: 'Agregar pago' });
+    const productClick = vi.fn();
+    const paymentClick = vi.fn();
+    addProduct.addEventListener('click', productClick);
+    addPayment.addEventListener('click', paymentClick);
+    const shortcut = (code: string) => fireEvent.keyDown(window, { code, key: '∆', altKey: true, shiftKey: true });
+
+    shortcut('KeyP');
+    expect(paymentClick).not.toHaveBeenCalled();
+
+    const date = document.getElementById('sale-date')!;
+    date.focus();
+    shortcut('KeyA');
+    expect(productClick).not.toHaveBeenCalled();
+    date.blur();
+
+    shortcut('KeyA');
+    expect(productClick).toHaveBeenCalledOnce();
+    expect(addProduct).toHaveFocus();
+    shortcut('KeyP');
+    expect(paymentClick).toHaveBeenCalledOnce();
+    expect(addPayment).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar o crear clienta' }));
+    shortcut('KeyA');
+    shortcut('KeyP');
+    expect(productClick).toHaveBeenCalledOnce();
+    expect(paymentClick).toHaveBeenCalledOnce();
+    await waitFor(() => expect(api.getSalePaymentTerminals).toHaveBeenCalled());
+  });
+
   it('asocia una clienta a la venta sin crear un envío y la conserva al quitarlo', async () => {
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };

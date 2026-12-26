@@ -27,7 +27,9 @@ function search(...presentations: (typeof ivory)[]) {
   render(<SaleProductPicker lines={[]} onAdd={onAdd} />);
   fireEvent.click(screen.getByRole("button", { name: "Agregar prenda" }));
   const dialog = within(screen.getByRole("dialog", { name: "Buscar prendas" }));
-  fireEvent.change(dialog.getByLabelText("Código de la prenda"), { target: { value: "7857" } });
+  const codeInput = dialog.getByLabelText("Código de la prenda");
+  expect(codeInput).toHaveFocus();
+  fireEvent.change(codeInput, { target: { value: "7857" } });
   return { dialog, onAdd };
 }
 

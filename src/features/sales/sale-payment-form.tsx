@@ -80,6 +80,8 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
     && (availableBalance <= 0 || Boolean(calculation?.applied));
   const change = calculation?.change ?? 0;
   const showOutcome = exceedsAvailableBalance || (!hasCardMismatch && (change > 0 || projectedRemainingBalance > 0));
+  const paymentComplete = Boolean(calculation) && !exceedsAvailableBalance
+    && !hasCardMismatch && change === 0 && projectedRemainingBalance === 0;
   const showEquivalent = draft.currency === "USD";
   const formatUsd = (amount: number) => `US$${(amount / rate).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -110,9 +112,21 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
   return (
     <div>
       <header className="flex items-center justify-between gap-4 border-b border-pw-line px-5 py-4 sm:px-6">
-        <h2 id="sale-payment-dialog-title" className="text-lg font-extrabold">{title ?? (editing ? "Editar pago" : "Agregar pago")}</h2>
-        <button type="button" onClick={onCancel} disabled={busy} aria-label="Cerrar" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-pw-line text-lg text-pw-muted hover:bg-pw-brand-soft hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand">×</button>
+        <h2 id="sale-payment-dialog-title" className="text-lg font-extrabold tracking-tight">{title ?? (editing ? "Editar pago" : "Agregar pago")}</h2>
+        <button type="button" onClick={onCancel} disabled={busy} aria-label="Cerrar" className="grid size-11 shrink-0 place-items-center rounded-lg text-pw-muted hover:bg-pw-canvas hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="size-4">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
       </header>
+
+      <dl className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-pw-line bg-pw-canvas px-5 py-3 sm:px-6">
+        <dt className="text-sm font-semibold text-pw-muted">Saldo pendiente</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-extrabold tabular-nums">
+          <span>{money.format(remainingBalance)}</span>
+          {rate > 0 ? <span className="text-xs font-medium text-pw-muted">{formatUsd(remainingBalance)}</span> : null}
+        </dd>
+      </dl>
 
       <fieldset disabled={busy} className="grid min-w-0 gap-4 px-5 py-5 sm:px-6">
         <label className="grid gap-1.5 text-xs font-extrabold text-pw-muted">
@@ -146,7 +160,7 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
                     setDraft({ ...paymentDraft, currency, received: "" });
                     setError("");
                   }}
-                  className="min-h-9 rounded-md px-2 text-sm font-bold text-pw-muted hover:bg-white focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:bg-pw-brand-soft aria-pressed:text-pw-brand-deep disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-10 rounded-md px-2 text-sm font-bold text-pw-muted hover:bg-pw-surface focus-visible:outline-2 focus-visible:outline-pw-brand aria-pressed:bg-pw-brand-soft aria-pressed:text-pw-brand-deep disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {currency === "NIO" ? "C$" : "US$"}
                 </button>
@@ -156,8 +170,8 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
           <div className="grid min-w-0 gap-1.5">
             <label htmlFor="sale-payment-amount" className="text-xs font-extrabold text-pw-muted">{draft.methodId === 2 ? "Monto transferido" : "Monto recibido"}</label>
             <div className="flex min-w-0 items-center gap-2">
-              <span className="flex min-h-11 min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-pw-line bg-white focus-within:border-pw-brand focus-within:ring-2 focus-within:ring-pw-brand/20">
-                <span className="pl-2 text-sm font-semibold text-pw-muted" aria-hidden="true">{draft.currency === "USD" ? "$" : "C$"}</span>
+              <span className="flex min-h-12 min-w-0 flex-1 items-center rounded-lg border border-pw-line bg-pw-surface focus-within:border-pw-brand-deep focus-within:outline-2 focus-within:outline-pw-brand-deep">
+                <span className="pl-3 text-sm font-semibold text-pw-muted" aria-hidden="true">{draft.currency === "USD" ? "US$" : "C$"}</span>
                 <input
                   id="sale-payment-amount"
                   ref={amountRef}
@@ -171,12 +185,12 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
                   aria-invalid={exceedsAvailableBalance}
                   value={draft.received}
                   onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    handleSave();
-                  }
-                }}
-                onChange={(event) => { setUseFullBalance(false); setDraft({ ...paymentDraft, received: event.target.value }); setError(""); }}
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      handleSave();
+                    }
+                  }}
+                  onChange={(event) => { setUseFullBalance(false); setDraft({ ...paymentDraft, received: event.target.value }); setError(""); }}
                   onBlur={(event) => {
                     const input = event.currentTarget;
                     if (!useFullBalance && Number.isFinite(input.valueAsNumber) && !input.validity.rangeUnderflow) {
@@ -184,7 +198,7 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
                       setDraft((current) => ({ ...current, received }));
                     }
                   }}
-                  className="h-10 min-w-0 flex-1 border-0 bg-transparent px-2 text-sm text-pw-ink outline-none"
+                  className="h-11 min-w-0 flex-1 appearance-textfield rounded-lg border-0 bg-transparent px-2 text-lg font-bold tabular-nums text-pw-ink outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </span>
               <button
@@ -198,7 +212,7 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
                   setError("");
                   amountRef.current?.focus();
                 }}
-                className="grid size-11 shrink-0 place-items-center rounded-lg border border-pw-brand text-xl text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-50"
+                className="grid size-12 shrink-0 place-items-center rounded-lg border border-pw-line text-pw-muted hover:bg-pw-canvas hover:text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand disabled:opacity-50"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-5">
                   <path d="m7 21-4-4a2 2 0 0 1 0-3L13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-9 9M7 21h14M7 10l9 9" />
@@ -211,43 +225,34 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
         {draft.currency === "USD" && storeRate ? <p className="-mt-2 text-xs text-pw-muted">Tasa disponible: {money.format(storeRate)} por dólar.</p> : null}
         {draft.currency === "USD" && !storeRate && exchangeRateStatus === "error" ? <p role="alert" className="text-xs text-amber-800">No se pudo cargar la tasa; el pago en dólares no está disponible.</p> : null}
 
-        <div className="grid grid-cols-2 items-center gap-3 rounded-xl bg-pw-canvas p-4 text-sm">
-          <dl className="min-w-0 space-y-1">
-            <dt className="font-semibold text-pw-muted">Saldo pendiente</dt>
-            <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-bold tabular-nums">
-              <span>{money.format(remainingBalance)}</span>
-              {rate > 0 ? <span className="text-xs font-semibold text-pw-muted">{formatUsd(remainingBalance)}</span> : null}
-            </dd>
-          </dl>
-          <div aria-live="polite" className="grid min-w-0 justify-items-end gap-2 border-l border-pw-line pl-3 text-right">
-            {showEquivalent || showOutcome ? (
-              <dl className="grid gap-2">
-                {showEquivalent ? (
-                  <div className="grid gap-0.5">
-                    <dt className="text-pw-muted">Equivalente recibido</dt>
-                    <dd className="m-0 font-semibold tabular-nums">{money.format(calculation?.converted ?? 0)}</dd>
-                  </div>
-                ) : null}
-                {showOutcome ? (
-                  <div className={"grid gap-0.5" + (showEquivalent ? " border-t border-pw-line pt-2" : "")}>
-                    <dt className={`font-bold ${exceedsAvailableBalance ? "text-red-700" : ""}`}>
-                      {exceedsAvailableBalance ? "Excede el saldo disponible" : change > 0 ? "Cambio a entregar" : "Saldo restante"}
-                    </dt>
-                    <dd className={`m-0 font-extrabold tabular-nums ${exceedsAvailableBalance ? "text-red-700" : change > 0 ? "text-pw-brand-deep" : "text-pw-ink"}`}>
-                      {money.format(exceedsAvailableBalance && calculation ? calculation.converted - availableBalance : change || projectedRemainingBalance)}
-                      {!exceedsAvailableBalance && change === 0 && rate > 0 ? <span className="block text-sm font-semibold text-pw-muted">{formatUsd(projectedRemainingBalance)}</span> : null}
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : null}
-            {calculation && !exceedsAvailableBalance && !hasCardMismatch && change === 0 && projectedRemainingBalance === 0 ? (
-              <p className="flex w-fit items-center gap-1.5 rounded-md bg-green-100 px-2 py-1 font-extrabold text-green-800">
-                <span aria-hidden="true">✓</span>
-                Pago completo
-              </p>
-            ) : null}
-          </div>
+        <div aria-live="polite">
+          {showEquivalent || showOutcome || paymentComplete ? (
+            <dl className="grid gap-2 rounded-lg border border-pw-line bg-pw-canvas px-3 py-2.5 text-sm sm:px-4">
+              {showEquivalent ? (
+                <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                  <dt className="text-pw-muted">Equivalente recibido</dt>
+                  <dd className="font-semibold tabular-nums">{money.format(calculation?.converted ?? 0)}</dd>
+                </div>
+              ) : null}
+              {showOutcome ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <dt className={`font-bold ${exceedsAvailableBalance ? "text-red-700" : "text-pw-ink"}`}>
+                    {exceedsAvailableBalance ? "Excede el saldo disponible" : change > 0 ? "Cambio a entregar" : "Saldo restante"}
+                  </dt>
+                  <dd className={`flex flex-wrap items-baseline gap-x-2 font-extrabold tabular-nums ${exceedsAvailableBalance ? "text-red-700" : "text-pw-ink"}`}>
+                    {money.format(exceedsAvailableBalance && calculation ? calculation.converted - availableBalance : change || projectedRemainingBalance)}
+                    {!exceedsAvailableBalance && change === 0 && rate > 0 ? <span className="text-xs font-medium text-pw-muted">{formatUsd(projectedRemainingBalance)}</span> : null}
+                  </dd>
+                </div>
+              ) : null}
+              {paymentComplete ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <dt className="font-bold">Saldo restante</dt>
+                  <dd><span className="rounded-md bg-green-100 px-2 py-1 text-xs font-bold text-green-800">Pago completo</span></dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
         </div>
 
         {exceedsAvailableBalance
@@ -257,9 +262,9 @@ export function PaymentDialogContent({ title, busy = false, editing, initialDraf
             : error ? <p role="alert" className="text-sm font-semibold text-red-700">{error}</p> : null}
       </fieldset>
 
-      <footer className="flex justify-end gap-2 border-t border-pw-line px-5 py-4 sm:px-6">
-        <button type="button" onClick={onCancel} disabled={busy} className="min-h-10 rounded-lg border border-pw-line px-4 text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand">Cancelar</button>
-        <button type="button" onClick={handleSave} disabled={!valid || busy} className="min-h-10 rounded-lg bg-pw-brand px-4 text-sm font-bold text-white hover:bg-pw-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Guardando…" : editing ? "Guardar cambios" : "Agregar pago"}</button>
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-pw-line px-5 py-3 sm:px-6">
+        <button type="button" onClick={onCancel} disabled={busy} className="min-h-11 rounded-lg border border-pw-line px-4 text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand">Cancelar</button>
+        <button type="button" onClick={handleSave} disabled={!valid || busy} className="min-h-11 rounded-lg bg-pw-brand px-4 text-sm font-bold text-white hover:bg-pw-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Guardando…" : editing ? "Guardar cambios" : "Agregar pago"}</button>
       </footer>
     </div>
   );

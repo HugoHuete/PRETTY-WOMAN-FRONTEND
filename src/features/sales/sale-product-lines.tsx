@@ -120,8 +120,8 @@ export function SaleProductLines({
 
   if (!lines.length) {
     return (
-      <div className="rounded-xl border border-dashed border-pw-line px-5 py-6 text-center">
-        <p className="font-bold text-pw-ink">Aún no hay prendas en la venta.</p>
+      <div className="rounded-lg bg-pw-canvas px-4 py-4 text-sm">
+        <p className="text-pw-muted">Busca una prenda por código o importa un carrito para empezar.</p>
       </div>
     );
   }
@@ -133,30 +133,30 @@ export function SaleProductLines({
           <caption className="sr-only">Prendas agregadas a la venta</caption>
           <thead className="bg-pw-canvas text-xs font-bold text-pw-muted">
             <tr>
-              <th scope="col" className="px-4 py-3">Presentación</th>
+              <th scope="col" className="rounded-tl-xl px-4 py-3">Prenda</th>
               <th scope="col" className="w-24 px-2 py-3">Talla</th>
               {showSelection ? <th scope="col" className="px-2 py-3 text-center">Selección</th> : null}
               <th scope="col" className="px-3 py-3">Precio c/u</th>
               <th scope="col" className="px-2 py-3 text-center">Stock</th>
               <th scope="col" className="px-3 py-3 text-center">Cantidad</th>
               <th scope="col" className="px-3 py-3">Descuento c/u</th>
-              <th scope="col" className="px-3 py-3 text-center">Total</th>
-              <th scope="col" className="px-3 py-3"><span className="sr-only">Acciones</span></th>
+              <th scope="col" className="px-3 py-3 text-right">Total</th>
+              <th scope="col" className="rounded-tr-xl px-3 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-pw-line">
             {lines.map((line) => (
-              <tr key={line.productVariantId} className="align-middle">
+              <tr key={line.productVariantId} className="align-middle even:bg-pw-canvas/45 focus-within:bg-pw-brand-soft/30">
                 <th scope="row" className="max-w-64 px-4 py-4 font-semibold text-pw-ink">
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-center gap-3">
                     {line.imageUrl ? (
                       <ZoomableImage src={line.imageUrl} name={`Código ${line.productCode} · ${line.presentationName}`} className="h-16 w-12 shrink-0 rounded-lg" />
                     ) : (
                       <div role="img" aria-label="Sin imagen" className="grid h-16 w-12 shrink-0 place-items-center rounded-lg bg-pw-canvas px-1 text-center text-[10px] font-medium text-pw-muted">Sin imagen</div>
                     )}
                     <span className="min-w-0">
-                      <span className="block wrap-anywhere font-extrabold text-pw-ink">{line.presentationName}</span>
-                      <span className="mt-1 block text-xs font-medium text-pw-muted">Código {line.productCode}</span>
+                      <span className="block font-extrabold tabular-nums text-pw-ink">{line.productCode}</span>
+                      <span className="mt-0.5 block wrap-anywhere text-xs font-medium text-pw-muted">{line.presentationName}</span>
                     </span>
                   </div>
                 </th>
@@ -184,7 +184,7 @@ export function SaleProductLines({
                     ? <span className="text-xs text-pw-muted">Se define al elegir</span>
                     : discountButton(line)}
                 </td>
-                <td className="whitespace-nowrap px-3 py-4 text-center font-extrabold tabular-nums text-pw-ink">
+                <td className="whitespace-nowrap px-3 py-4 text-right font-extrabold tabular-nums text-pw-ink">
                   {line.forSelection ? <span className="text-xs font-medium text-pw-muted">Sin cobrar</span> : money.format(lineTotal(line))}
                 </td>
                 <td className="px-1 py-3 text-right">
@@ -207,8 +207,8 @@ export function SaleProductLines({
                   <div role="img" aria-label="Sin imagen" className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-pw-canvas px-1 text-center text-[10px] font-medium text-pw-muted">Sin imagen</div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="font-extrabold text-pw-ink">{line.presentationName}</h3>
-                  <p className="mt-1 text-xs text-pw-muted">Código {line.productCode}</p>
+                  <h3 className="font-extrabold tabular-nums text-pw-ink">{line.productCode}</h3>
+                  <p className="mt-0.5 wrap-anywhere text-xs text-pw-muted">{line.presentationName}</p>
                   <p className="mt-1 text-sm text-pw-muted">{money.format(line.unitPrice)} c/u · {line.availableQuantity} {line.availableQuantity === 1 ? "disponible" : "disponibles"}</p>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { SaleShortcutHint } from "./sale-shortcut-hint";
 import { SaleCardAction } from "./sale-card-action";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useExchangeRate } from "../../shared/finance/exchange-rate-provider";
@@ -120,20 +121,25 @@ export function SaleInitialPayment({ estimatedBalance: productBalance, shippingB
   return (
     <div className="space-y-3">
       <header className="-mr-2 flex items-center justify-between gap-2">
-        <h2 id="sale-payment-heading" className="text-base font-extrabold text-pw-ink">
-          Pago inicial <span className="font-medium text-pw-muted">(opcional)</span>
-        </h2>
+        <div className="min-w-0">
+          <h2 id="sale-payment-heading" className="text-base font-extrabold text-pw-ink">
+            Pago inicial {drafts.length === 0 ? <span className="font-medium text-pw-muted">(opcional)</span> : null}
+          </h2>
+          {drafts.length > 1 ? <p className="mt-0.5 text-xs text-pw-muted">{drafts.length} pagos agregados</p> : null}
+        </div>
         <button
           type="button"
           onClick={openAddDialog}
           disabled={remainingBalance <= 0}
           aria-label="Agregar pago"
           title="Agregar pago"
-          className="grid size-10 shrink-0 place-items-center rounded-lg text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:cursor-not-allowed disabled:opacity-50"
+          aria-keyshortcuts="Alt+Shift+P"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
             <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
           </svg>
+          <SaleShortcutHint letter="P" />
         </button>
       </header>
       {terminalLoading ? <p className="text-xs text-pw-muted">Cargando métodos de pago…</p> : null}
@@ -146,36 +152,30 @@ export function SaleInitialPayment({ estimatedBalance: productBalance, shippingB
       {!terminalLoading && !terminalError && terminals.length === 0 ? <p className="text-xs text-pw-muted">No hay terminales activas; puedes registrar efectivo o transferencia.</p> : null}
 
       {drafts.length ? (
-        <ul aria-label="Pagos iniciales agregados" className="divide-y divide-pw-line">
+        <ul aria-label="Pagos iniciales agregados" className="divide-y divide-pw-line border-t border-pw-line">
           {drafts.map((draft, index) => {
             const payment = payments[index];
             const received = draft.received.trim() ? Number(draft.received) || 0 : 0;
             return (
-              <li key={`${index}-${draft.methodId}-${draft.terminalId}`} className="grid gap-2 py-3 first:pt-0 last:pb-0">
+              <li key={`${index}-${draft.methodId}-${draft.terminalId}`} className="space-y-1.5 py-2.5 last:pb-0">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-sm font-bold text-pw-ink">
-                    <span className="wrap-anywhere">{getMethodLabel(draft)}</span>
-                    <span>({draft.currency === "USD" ? "US$" : "C$"})</span>
-                  </p>
-                  <div className="-mr-2 flex shrink-0">
+                  <dl className="min-w-0">
+                    <dt className="wrap-anywhere text-xs font-semibold text-pw-muted">{getMethodLabel(draft)}</dt>
+                    <dd className="mt-0.5 wrap-anywhere text-base font-extrabold tabular-nums text-pw-ink">
+                      <span className="sr-only">Recibido </span>{formatReceived(received, draft.currency)}
+                    </dd>
+                  </dl>
+                  <div className="-mr-2 flex shrink-0" role="group" aria-label={`Acciones del pago ${index + 1}`}>
                     <SaleCardAction action="edit" borderless label={`Editar pago ${index + 1}`} onClick={() => openEditDialog(index)} />
-                    <button type="button" onClick={() => removePayment(index)} aria-label={`Quitar pago ${index + 1}`} className="grid min-h-9 w-9 place-items-center rounded-lg text-pw-muted hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
-                      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 6h12M8 6V4h4v2m-6 0 1 10h6l1-10M8.5 9v4m3-4v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                    </button>
+                    <SaleCardAction action="remove" borderless label={`Quitar pago ${index + 1}`} onClick={() => removePayment(index)} />
                   </div>
                 </div>
-                <dl className="grid gap-1.5 text-sm">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <dt className="text-pw-muted">Recibido</dt>
-                    <dd className="ml-auto font-extrabold tabular-nums text-pw-ink">{formatReceived(received, draft.currency)}</dd>
-                  </div>
-                  {payment.changeGivenNio > 0 ? (
-                    <div className="flex flex-wrap justify-between gap-x-2 border-t border-pw-line pt-1.5 text-xs font-bold text-pw-ink">
-                      <dt>Cambio a entregar</dt>
-                      <dd className="ml-auto tabular-nums">{money.format(payment.changeGivenNio)}</dd>
-                    </div>
-                  ) : null}
-                </dl>
+                {payment.changeGivenNio > 0 ? (
+                  <dl className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-md bg-pw-canvas px-2 py-1.5 text-xs">
+                    <dt className="text-pw-muted">Cambio a entregar</dt>
+                    <dd className="ml-auto font-bold tabular-nums text-pw-ink">{money.format(payment.changeGivenNio)}</dd>
+                  </dl>
+                ) : null}
               </li>
             );
           })}
@@ -189,7 +189,7 @@ export function SaleInitialPayment({ estimatedBalance: productBalance, shippingB
         aria-labelledby="sale-payment-dialog-title"
         onClose={() => setDialogOpen(false)}
         onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-pw-line bg-white p-0 text-pw-ink shadow-2xl backdrop:bg-black/50"
+        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-pw-line bg-pw-surface p-0 text-pw-ink shadow-2xl backdrop:bg-black/50"
       >
         <PaymentDialogContent
           editing={editingIndex !== null}

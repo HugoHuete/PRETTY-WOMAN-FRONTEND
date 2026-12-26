@@ -76,6 +76,8 @@ export function SaleCreatePage() {
   const { showToast } = useToast();
   const { storeRate } = useExchangeRate();
   const navigate = useNavigate();
+  const formRef = useRef<HTMLFormElement>(null);
+
 
   const [saleDate, setSaleDate] = useState(() => todayInManagua());
   const [channel, setChannel] = useState("1");
@@ -466,8 +468,32 @@ export function SaleCreatePage() {
     setDeliveryOpen(true);
   };
 
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (submitting || event.defaultPrevented || event.repeat || event.isComposing
+        || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+
+      const letter = /^[a-z]$/i.test(event.key) ? event.key.toUpperCase() : event.code.replace(/^Key/, "");
+      if (letter !== "A" && letter !== "P") return;
+
+      const focused = document.activeElement;
+      if (focused?.closest("input, textarea, select, [contenteditable], [role='textbox'], [aria-expanded='true']")
+        || document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+
+      const button = formRef.current?.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="Alt+Shift+${letter}"]:enabled`);
+      if (!button) return;
+
+      event.preventDefault();
+      button.focus({ preventScroll: true });
+      button.click();
+    };
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [submitting]);
+
   return (
-    <form onSubmit={(event) => void submit(event)} className="w-full pb-8">
+    <form ref={formRef} onSubmit={(event) => void submit(event)} className="w-full pb-8">
       {error ? (
         <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p className="font-extrabold">No se pudo guardar la venta</p>
@@ -483,7 +509,7 @@ export function SaleCreatePage() {
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-5">
-          <section id="sale-channel" className="rounded-2xl border border-pw-line bg-white p-4 sm:p-5" aria-labelledby="sale-channel-heading">
+          <section id="sale-channel" className="rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5" aria-labelledby="sale-channel-heading">
             <div className="mb-4">
               <h2 id="sale-channel-heading" className="text-base font-extrabold text-pw-ink">Datos de la venta</h2>
             </div>
@@ -523,22 +549,24 @@ export function SaleCreatePage() {
             </div>
           </section>
 
-          <section id="sale-products" className="@container scroll-mt-6 rounded-2xl border border-pw-line bg-white p-4 sm:p-5" aria-labelledby="sale-products-heading">
+          <section id="sale-products" className="@container scroll-mt-6 rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5" aria-labelledby="sale-products-heading">
             {error && errorSection === "products" ? <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
             <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="sale-products-heading" className="text-base font-extrabold text-pw-ink">Prendas de la venta</h2>
+                {lines.length > 0 ? (
+                  <p className="mt-0.5 text-xs text-pw-muted">{itemCount + selectionCount} {itemCount + selectionCount === 1 ? "unidad agregada" : "unidades agregadas"}</p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button
+                {saleLines.length > 0 ? <button
                   type="button"
                   onClick={() => setGlobalDiscountOpen(true)}
-                  disabled={!saleLines.length}
-                  className="min-h-10 rounded-lg border border-pw-brand px-3 text-sm font-bold text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-11 rounded-lg border border-pw-line px-3 text-sm font-bold text-pw-ink hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand"
                 >
                   Descuento global
-                </button>
-                <SaleProductPicker lines={lines} onAdd={addProduct} onImportCart={() => setCartImportOpen(true)} />
+                </button> : null}
+                <SaleProductPicker showShortcut lines={lines} onAdd={addProduct} onImportCart={() => setCartImportOpen(true)} />
               </div>
             </header>
             {cartImportResult ? (
@@ -571,7 +599,7 @@ export function SaleCreatePage() {
 
           <div className="@container">
             <div className="grid gap-5 @min-[36rem]:grid-cols-2">
-              <section className="rounded-2xl border border-pw-line bg-white p-5 sm:p-6" aria-labelledby="sale-create-client-title">
+              <section className="rounded-xl border border-pw-line bg-pw-surface p-5 sm:p-6" aria-labelledby="sale-create-client-title">
                 <header className="flex flex-wrap items-center justify-between gap-2">
                   <h2 id="sale-create-client-title" className="text-base font-extrabold text-pw-ink">
                     Clienta <span className="font-medium text-pw-muted">(opcional)</span>
@@ -594,7 +622,7 @@ export function SaleCreatePage() {
                   <button type="button" onClick={openClientDialog} className="mt-3 min-h-10 rounded-lg border border-pw-brand px-3 text-sm font-bold text-pw-brand-deep">Buscar o crear clienta</button>
                 )}
               </section>
-              <section className="rounded-2xl border border-pw-line bg-white p-5 sm:p-6" aria-labelledby="sale-delivery-heading">
+              <section className="rounded-xl border border-pw-line bg-pw-surface p-5 sm:p-6" aria-labelledby="sale-delivery-heading">
                 <header className="flex flex-wrap items-center justify-between gap-2">
                   <h2 id="sale-delivery-heading" className="text-base font-extrabold text-pw-ink">
                     Envío <span className="font-medium text-pw-muted">(opcional)</span>
@@ -637,9 +665,9 @@ export function SaleCreatePage() {
           </details>
         </div>
 
-        <aside className="min-w-0 space-y-4" aria-label="Resumen y cierre de venta">
-          <section className="rounded-2xl border border-pw-line bg-white p-5" aria-labelledby="sale-summary-heading">
-            <header className="flex items-start justify-between gap-3 border-b border-pw-line pb-4">
+        <aside className="min-w-0 space-y-3 xl:[@media(min-height:48rem)]:sticky xl:top-5" aria-label="Resumen y cierre de venta">
+          <section className="rounded-xl border border-pw-line bg-pw-surface p-5" aria-labelledby="sale-summary-heading">
+            <header className="mb-3">
               <div>
                 <h2 id="sale-summary-heading" className="text-base font-extrabold text-pw-ink">Resumen</h2>
                 <p className="mt-1 text-sm text-pw-muted">{itemCount} {itemCount === 1 ? "artículo" : "artículos"}</p>
@@ -652,7 +680,7 @@ export function SaleCreatePage() {
               </div>
             </header>
 
-            <dl className="space-y-2 pt-3 text-sm">
+            <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-pw-muted">Subtotal</dt>
                 <dd className="font-semibold tabular-nums text-pw-ink">{money.format(grossSubtotal)}</dd>
@@ -662,24 +690,30 @@ export function SaleCreatePage() {
                 <dd className="font-semibold tabular-nums text-pw-ink">− {money.format(discount)}</dd>
               </div>
               {delivery ? <div className="flex justify-between gap-4"><dt className="text-pw-muted">Envío cobrado</dt><dd className="font-semibold tabular-nums">{money.format(delivery.shippingChargedToClient)}</dd></div> : null}
-              <div className="flex justify-between gap-4 border-t border-pw-line pt-3 text-lg">
+              <div className="flex justify-between gap-4 border-t border-pw-line pt-2">
                 <dt className="font-extrabold text-pw-ink">Total</dt>
-                <dd className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right font-extrabold tabular-nums text-pw-ink">
+                <dd className="min-w-0 text-right font-bold tabular-nums text-pw-ink">
                   <span className="whitespace-nowrap">{money.format(totalWithShipping)}</span>
-                  {exchangeRate > 0 ? <span className="text-sm font-semibold whitespace-nowrap text-pw-muted">US${formatUsd(totalWithShipping)}</span> : <span className="basis-full text-xs font-medium text-pw-muted">Tasa de cambio no disponible</span>}
+                  {exchangeRate > 0 ? <span className="block text-xs font-medium whitespace-nowrap text-pw-muted">US${formatUsd(totalWithShipping)}</span> : <span className="block text-xs font-medium text-pw-muted">Tasa de cambio no disponible</span>}
                 </dd>
               </div>
-              <div className="flex justify-between gap-4 border-t border-pw-line pt-3 text-base">
+              {appliedPayment + appliedShipping > 0 ? (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-pw-muted">Pago aplicado</dt>
+                  <dd className="font-semibold tabular-nums">{money.format(appliedPayment + appliedShipping)}</dd>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg bg-pw-brand-soft px-3 py-2.5">
                 <dt className="font-bold text-pw-ink">Por pagar</dt>
-                <dd className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right font-extrabold tabular-nums text-pw-ink">
-                  <span className="whitespace-nowrap">{money.format(balanceWithShipping)}</span>
-                  {exchangeRate > 0 ? <span className="text-sm font-semibold whitespace-nowrap text-pw-muted">US${formatUsd(balanceWithShipping)}</span> : null}
+                <dd className="ml-auto text-right font-bold tabular-nums text-pw-ink">
+                  <span>{money.format(balanceWithShipping)}</span>
+                  {exchangeRate > 0 ? <span className="block text-xs font-medium text-pw-muted">US${formatUsd(balanceWithShipping)}</span> : null}
                 </dd>
               </div>
             </dl>
           </section>
 
-          <section id="sale-payment" className="scroll-mt-6 rounded-2xl border border-pw-line bg-white p-5" aria-labelledby="sale-payment-heading">
+          <section id="sale-payment" className="scroll-mt-6 rounded-xl border border-pw-line bg-pw-surface p-5" aria-labelledby="sale-payment-heading">
             {error && errorSection === "payment" ? <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
             <SaleInitialPayment
               estimatedBalance={total}
