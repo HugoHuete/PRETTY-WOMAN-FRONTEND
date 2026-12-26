@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   getShipments: vi.fn(),
   getSale: vi.fn(),
+  getSaleProductCatalog: vi.fn(),
   updateSaleDelivery: vi.fn().mockResolvedValue(undefined),
   setAction: vi.fn(),
   setHeading: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("./shipments-api", () => ({
 }));
 vi.mock("../sales/sales-api", () => ({
   getSale: mocks.getSale,
+  getSaleProductCatalog: mocks.getSaleProductCatalog,
   getSaleMunicipalities: vi.fn().mockResolvedValue([]),
   updateSaleDelivery: mocks.updateSaleDelivery,
 }));
@@ -44,7 +46,7 @@ it("permite reprogramar un envío pendiente desde Envíos y actualiza el filtro 
     totalCount: 1, totalPages: 1, page: 1,
   }));
   mocks.getSale.mockResolvedValue({
-    id: 1, saleStatusId: 3, total: 500, deliveries: [shipment], paymentMovements: [], selectionHolds: [],
+    id: 1, saleStatusId: 3, total: 500, deliveries: [shipment], paymentMovements: [], selectionHolds: [], productVariants: [],
   });
 
   render(<MemoryRouter initialEntries={["/shipments?date=2026-12-17"]}><ShipmentsPage /></MemoryRouter>);
@@ -59,4 +61,28 @@ it("permite reprogramar un envío pendiente desde Envíos y actualiza el filtro 
   await waitFor(() => expect(mocks.updateSaleDelivery).toHaveBeenCalledWith(mocks.request, 1, 4, { deliveryDate: "2026-12-18" }));
   await waitFor(() => expect(mocks.getShipments).toHaveBeenLastCalledWith(mocks.request, expect.objectContaining({ date: "2026-12-18" })));
   expect(screen.queryByRole("dialog", { name: "Editar envío" })).not.toBeInTheDocument();
+});
+
+it("muestra las prendas de la venta y las que siguen en selección", async () => {
+  const shipment = { id: 5, saleId: 2, code: "ENV-5", createdAt: "2026-12-16T18:00:00Z", deliveryStatusId: 1 };
+  mocks.getShipments.mockResolvedValue({ items: [shipment], totalCount: 1, totalPages: 1, page: 1 });
+  mocks.getSale.mockResolvedValue({
+    id: 2, total: 500, deliveries: [], paymentMovements: [],
+    productVariants: [{ id: 1, productId: 11, quantity: 2 }],
+    selectionHolds: [
+      { id: 2, productId: 12, quantity: 1, productHoldStatusId: 4 },
+      { id: 3, productId: 13, quantity: 1, productHoldStatusId: 3 },
+    ],
+  });
+  mocks.getSaleProductCatalog.mockResolvedValue([
+    { code: 7938, presentations: [{ name: "Blanco", sizes: [{ id: 11, sizeName: "S" }, { id: 12, sizeName: "M" }] }] },
+  ]);
+
+  render(<MemoryRouter initialEntries={["/shipments?date=2026-12-17"]}><ShipmentsPage /></MemoryRouter>);
+  const products = within(await screen.findByRole("region", { name: "Prendas del envío" }));
+  expect(await products.findByText("Blanco · S")).toBeVisible();
+  expect(products.getByText("×2")).toBeVisible();
+  expect(products.getByText("Blanco · M")).toBeVisible();
+  expect(products.getByText("Para selección")).toBeVisible();
+  expect(mocks.getSaleProductCatalog).toHaveBeenCalledWith(mocks.request, [11, 12]);
 });

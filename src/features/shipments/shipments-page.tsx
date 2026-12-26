@@ -16,8 +16,10 @@ import { buildShipmentSearchParams, defaultShipmentFilters, readShipmentFilters 
 import { getShipmentAgencies, getShipments } from "./shipments-api";
 import type { Shipment, ShipmentAction } from "./shipments-types";
 
+import { SaleCardAction } from "../sales/sale-card-action";
 import { SaleDeliveryEditDialog } from "../sales/sale-delivery-edit-dialog";
 import { formatDeliveryDate } from "../sales/sale-date";
+import { isOpenSelectionHold, ShipmentProducts } from "./shipment-products";
 import { ShipmentClientDialog } from "./shipment-client-dialog";
 
 const currency = new Intl.NumberFormat("es-NI", { style: "currency", currency: "NIO" });
@@ -63,10 +65,6 @@ function amountCovered(actual: number, expected: number) {
 
 function signedAmount(directionId: number, amount: number) {
   return directionId === 2 ? -amount : amount;
-}
-
-function openSelectionHolds(sale: SaleDetail) {
-  return sale.selectionHolds.some((hold) => hold.productHoldStatusId === 1 || hold.productHoldStatusId === 4);
 }
 
 export function ShipmentsPage() {
@@ -195,7 +193,7 @@ export function ShipmentsPage() {
     void getSale(request, selected.saleId)
       .then((sale) => { if (active) setSaleDetail(sale); })
       .catch((caught: unknown) => {
-        if (active) setSaleDetailError(caught instanceof Error ? caught.message : "No se pudieron consultar los pagos de la venta.");
+        if (active) setSaleDetailError(caught instanceof Error ? caught.message : "No se pudieron consultar los datos de la venta.");
       });
     return () => { active = false; };
   }, [request, retry, selected?.id, selected?.saleId]);
@@ -218,7 +216,7 @@ export function ShipmentsPage() {
     selectedDelivery.deliveryAgencyCanCollectCashOnDelivery
     || (amountCovered(productPaid, saleDetail.total) && amountCovered(shippingPaid, selectedDelivery.shippingChargedToClient))
   ));
-  const hasOpenSelection = saleDetail ? openSelectionHolds(saleDetail) : false;
+  const hasOpenSelection = saleDetail ? saleDetail.selectionHolds.some(isOpenSelectionHold) : false;
   const canComplete = Boolean(selectedDelivery && saleDetail
     && amountCovered(productPaid, saleDetail.total)
     && amountCovered(shippingPaid, selectedDelivery.shippingChargedToClient));
@@ -284,7 +282,7 @@ export function ShipmentsPage() {
       onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
       placeholder="Nombre, teléfono, Instagram o Messenger"
       autoComplete="off"
-      className="min-h-11 rounded-lg border border-pw-line bg-white px-3 text-sm text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand"
+      className="min-h-11 rounded-lg border border-pw-line bg-pw-surface px-3 text-sm text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand"
     />
   </label>;
   const agencyControl = <label htmlFor="shipment-agency" className="grid min-w-48 flex-1 gap-1.5 text-xs font-extrabold text-pw-muted">
@@ -333,21 +331,21 @@ export function ShipmentsPage() {
     {!loading && !error && result && result.totalCount > 0 ? <>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(19rem,0.65fr)]">
         <section className="min-w-0 space-y-3" aria-label="Resultados de envíos">
-          <div className="overflow-x-auto rounded-xl border border-pw-line bg-white">
-            <table aria-label="Envíos registrados" className="w-full min-w-[700px] text-left text-sm">
-              <thead className="bg-pw-brand-soft text-xs uppercase text-pw-ink">
-                <tr>{["Código envío", "Venta", "Clienta", "Destino", "Agencia", "Estado"].map((heading) => <th key={heading} scope="col" className="border-b border-pw-brand/35 px-3 py-3 font-extrabold">{heading}</th>)}</tr>
+          <div className="overflow-x-auto rounded-xl border border-pw-line bg-pw-surface">
+            <table aria-label="Envíos registrados" className="w-full min-w-[36rem] text-left text-sm">
+              <thead className="bg-pw-canvas text-xs text-pw-muted">
+                <tr>{["Envío", "Venta", "Clienta", "Destino", "Agencia", "Estado"].map((heading) => <th key={heading} scope="col" className="border-b border-pw-line px-3 py-3 font-bold">{heading}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-pw-line">
-                {result.items.map((shipment) => <tr key={shipment.id} className={shipment.id === selected?.id ? "bg-pw-brand-soft/60" : "hover:bg-pw-canvas/70"}>
-                  <td className="px-3 py-3"><button type="button" aria-pressed={shipment.id === selected?.id} onClick={() => setSelectedId(shipment.id)} className="rounded-sm text-left font-extrabold text-pw-brand-deep underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">{shipment.code}</button><small className="mt-1 block text-xs text-pw-muted">{formatDeliveryDate(shipment.deliveryDate, shipment.createdAt)}</small></td>
+                {result.items.map((shipment) => <tr key={shipment.id} className={shipment.id === selected?.id ? "bg-pw-brand-soft" : "even:bg-pw-canvas/60 hover:bg-pw-brand-soft/50 focus-within:bg-pw-brand-soft/50"}>
+                  <td className="px-3 py-3"><button type="button" aria-pressed={shipment.id === selected?.id} onClick={() => setSelectedId(shipment.id)} className="rounded-sm text-left font-extrabold tabular-nums text-pw-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">{shipment.code}</button><small className="mt-0.5 block whitespace-nowrap text-xs tabular-nums text-pw-muted">{formatDeliveryDate(shipment.deliveryDate, shipment.createdAt)}</small></td>
                   <td className="px-3 py-3"><Link to={`/sales/${shipment.saleId}`} className="font-bold text-pw-ink underline decoration-pw-brand/50 underline-offset-4 hover:decoration-pw-brand focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-pw-brand focus-visible:outline-offset-2">Venta #{shipment.saleId}</Link></td>
                   <td className="px-3 py-3">{shipment.clientId ? (
                     <button type="button" aria-haspopup="dialog" onClick={() => setClientId(shipment.clientId)} className="min-h-10 text-left font-semibold text-pw-brand-deep underline decoration-pw-brand/50 underline-offset-4 hover:decoration-pw-brand focus-visible:outline-2 focus-visible:outline-pw-brand">
                       {shipment.clientName || "Ver clienta"}
                     </button>
                   ) : shipment.clientName || "Clienta no disponible"}</td>
-                  <td className="px-3 py-3"><span className="font-bold">{shipment.municipalityName || "—"}</span></td>
+                  <td className="px-3 py-3 font-medium">{shipment.municipalityName || "—"}</td>
                   <td className="px-3 py-3">{shipment.deliveryAgencyName || "—"}</td>
                   <td className="px-3 py-3"><StatusBadge tone={statusTones[shipment.deliveryStatusId] ?? "neutral"}>{deliveryStatusName(shipment)}</StatusBadge></td>
                 </tr>)}
@@ -357,31 +355,63 @@ export function ShipmentsPage() {
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={(page) => update({ page })} />
         </section>
 
-        {selected ? <aside aria-label={`Detalle del envío ${selected.code}`} className="space-y-4 rounded-xl border border-pw-line bg-white p-4 sm:p-5 xl:sticky xl:top-5">
-          <header className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-pw-muted">Detalle de envío</p><h2 className="mt-1 break-all text-xl font-extrabold text-pw-ink">{selected.code}</h2><Link to={`/sales/${selected.saleId}`} className="mt-1 inline-flex min-h-8 items-center text-sm font-bold text-pw-brand-deep underline-offset-4 hover:underline">Ver venta #{selected.saleId}</Link></div>
-            <StatusBadge tone={statusTones[selected.deliveryStatusId] ?? "neutral"}>{deliveryStatusName(selected)}</StatusBadge>
+        {selected ? <aside aria-label={`Detalle del envío ${selected.code}`} className="min-w-0 space-y-3 rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5 xl:sticky xl:top-5">
+          <header>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="wrap-anywhere text-lg font-extrabold text-pw-ink">{selected.deliveryAgencyName || "Agencia no disponible"}</h2>
+                <p className="mt-0.5 text-xs font-semibold tabular-nums text-pw-muted">Envío {selected.code}</p>
+              </div>
+              {selectedDelivery?.deliveryStatusId === 1 && saleDetail && [1, 2, 3].includes(saleDetail.saleStatusId) ? (
+                <SaleCardAction action="edit" label="Editar envío" disabled={actionBusy} onClick={() => { setActionError(null); setEditing(true); }} />
+              ) : null}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <Link to={`/sales/${selected.saleId}`} className="inline-flex min-h-8 items-center text-sm font-semibold text-pw-brand-deep underline-offset-4 hover:underline">Ver venta #{selected.saleId}</Link>
+              <StatusBadge tone={statusTones[selected.deliveryStatusId] ?? "neutral"}>{deliveryStatusName(selected)}</StatusBadge>
+            </div>
           </header>
-          <section className="border-t border-pw-line pt-4">
-            <div><h3 className="font-extrabold">{selected.clientName || "Clienta no disponible"}</h3><p className="mt-1 text-sm text-pw-muted">{selected.clientPhone || "Sin teléfono registrado"}</p></div>
-            {(selected.clientInstagramUser || selected.clientMessengerUser) ? <p className="mt-2 text-sm text-pw-muted">{[selected.clientInstagramUser, selected.clientMessengerUser].filter(Boolean).join(" · ")}</p> : null}
+          <section className="border-t border-pw-line pt-3" aria-labelledby="shipment-data-title">
+            <h3 id="shipment-data-title" className="text-sm font-extrabold">Datos del envío</h3>
+            <dl className="mt-2 divide-y divide-pw-line rounded-lg bg-pw-canvas px-3 text-sm">
+              <div className="py-2.5">
+                <dt className="text-xs font-semibold text-pw-muted">Clienta</dt>
+                <dd className="mt-0.5 wrap-anywhere font-bold">{selected.clientName || "Clienta no disponible"}</dd>
+                <dd className="mt-0.5 wrap-anywhere text-xs text-pw-muted">
+                  {[selected.clientPhone || "Sin teléfono registrado", selected.clientInstagramUser, selected.clientMessengerUser].filter(Boolean).join(" · ")}
+                </dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-xs font-semibold text-pw-muted">Destino</dt>
+                <dd className="mt-0.5 font-bold">{selected.municipalityName || "Municipio no disponible"}</dd>
+                <dd className="mt-0.5 wrap-anywhere text-pw-muted">{selected.deliveryAddress || "Usar dirección registrada en la clienta"}</dd>
+              </div>
+            </dl>
           </section>
-          <section className="border-t border-pw-line pt-4"><h3 className="font-extrabold">Destino</h3><p className="mt-1 text-sm font-bold">{selected.municipalityName || "Municipio no disponible"}</p><p className="mt-1 break-words text-sm text-pw-muted">{selected.deliveryAddress || "Usar dirección registrada en la clienta"}</p></section>
-          <dl className="grid grid-cols-2 gap-3 border-t border-pw-line pt-4 text-sm"><div><dt className="text-xs font-bold text-pw-muted">Agencia</dt><dd className="mt-1 font-bold">{selected.deliveryAgencyName || "—"}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Fecha</dt><dd className="mt-1 font-bold">{formatDeliveryDate(selected.deliveryDate, selected.createdAt)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Envío cobrado</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.shippingChargedToClient)}</dd></div><div><dt className="text-xs font-bold text-pw-muted">Saldo contra entrega</dt><dd className="mt-1 text-lg font-extrabold tabular-nums text-pw-brand-deep">{currency.format(selected.amountToCollect)}</dd></div></dl>
+          <dl className="grid grid-cols-2 gap-3 border-t border-pw-line pt-3 text-sm">
+            <div className="rounded-lg bg-pw-canvas px-3 py-2">
+              <dt className="text-xs font-semibold text-pw-muted">Envío cobrado</dt>
+              <dd className="mt-1 wrap-anywhere font-bold tabular-nums">{currency.format(selected.shippingChargedToClient)}</dd>
+            </div>
+            <div className="rounded-lg bg-pw-brand-soft px-3 py-2">
+              <dt className="text-xs font-bold">Saldo contra entrega</dt>
+              <dd className="mt-1 wrap-anywhere font-extrabold tabular-nums">{currency.format(selected.amountToCollect)}</dd>
+            </div>
+          </dl>
+          {saleDetail?.id === selected.saleId ? <ShipmentProducts key={selected.id} sale={saleDetail} /> : null}
           {selected.comments ? <section className="border-t border-pw-line pt-4"><h3 className="font-extrabold">Nota del envío</h3><p className="mt-1 whitespace-pre-wrap text-sm text-pw-muted">{selected.comments}</p></section> : null}
-          {saleDetailError ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="status">No se pudieron cargar los datos de pago para habilitar las acciones. {saleDetailError}</p> : null}
+          {saleDetailError ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="status">No se pudieron cargar las prendas ni los datos de pago del envío. {saleDetailError}</p> : null}
           {saleDetail && selected.deliveryStatusId === 1 && !canSend && !selectedDelivery?.deliveryAgencyCanCollectCashOnDelivery ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Para despachar, la venta y el costo del envío deben estar pagados.</p> : null}
           {selected.deliveryStatusId === 5 ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Para volver a intentar la entrega, crea un nuevo envío desde la venta.</p> : null}
-          <div className="flex flex-wrap gap-2 border-t border-pw-line pt-4">
-            {selectedDelivery?.deliveryStatusId === 1 && saleDetail && [1, 2, 3].includes(saleDetail.saleStatusId) ? <button type="button" disabled={actionBusy} onClick={() => { setActionError(null); setEditing(true); }} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold hover:bg-pw-canvas disabled:opacity-60">Editar envío</button> : null}
-            {selected.deliveryStatusId === 1 && canSend ? <button type="button" disabled={actionBusy} onClick={() => startAction("send")} className="min-h-10 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep disabled:opacity-60">Marcar despachada</button> : null}
-            {isAdmin && selected.deliveryStatusId === 1 ? <button type="button" disabled={actionBusy} onClick={() => startAction("cancel")} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-60">Cancelar envío</button> : null}
-            {selected.deliveryStatusId === 4 && !requiresCodReconciliation && canComplete ? <button type="button" disabled={actionBusy} onClick={() => startAction(hasOpenSelection ? "delivered-pending-selection" : "complete")} className="min-h-10 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep disabled:opacity-60">Confirmar entrega</button> : null}
-            {selected.deliveryStatusId === 4 ? <button type="button" disabled={actionBusy} onClick={() => startAction("fail")} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold hover:bg-pw-canvas disabled:opacity-60">Registrar falla</button> : null}
-            {selected.deliveryStatusId === 6 && canComplete && !hasOpenSelection ? <button type="button" disabled={actionBusy} onClick={() => startAction("complete")} className="min-h-10 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep disabled:opacity-60">Finalizar entrega</button> : null}
+          <footer className="grid gap-1.5 border-t border-pw-line pt-3 empty:hidden">
+            {selected.deliveryStatusId === 1 && canSend ? <button type="button" disabled={actionBusy} onClick={() => startAction("send")} className="min-h-11 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand-deep disabled:opacity-60">Marcar despachada</button> : null}
+            {isAdmin && selected.deliveryStatusId === 1 ? <button type="button" disabled={actionBusy} onClick={() => startAction("cancel")} className="min-h-11 justify-self-center rounded-lg px-3 text-sm font-bold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-60">Cancelar envío</button> : null}
+            {selected.deliveryStatusId === 4 && !requiresCodReconciliation && canComplete ? <button type="button" disabled={actionBusy} onClick={() => startAction(hasOpenSelection ? "delivered-pending-selection" : "complete")} className="min-h-11 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand-deep disabled:opacity-60">Confirmar entrega</button> : null}
+            {selected.deliveryStatusId === 4 ? <button type="button" disabled={actionBusy} onClick={() => startAction("fail")} className="min-h-11 rounded-lg border border-pw-line px-3 text-sm font-bold hover:bg-pw-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:opacity-60">Registrar falla</button> : null}
+            {selected.deliveryStatusId === 6 && canComplete && !hasOpenSelection ? <button type="button" disabled={actionBusy} onClick={() => startAction("complete")} className="min-h-11 rounded-lg bg-pw-brand px-3 text-sm font-extrabold text-white hover:bg-pw-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand-deep disabled:opacity-60">Finalizar entrega</button> : null}
             {selected.deliveryStatusId === 6 && hasOpenSelection ? <p className="w-full text-sm text-pw-muted">Resuelve las prendas de selección pendientes antes de finalizar.</p> : null}
             {selected.deliveryStatusId === 4 && saleDetail && !canComplete && !requiresCodReconciliation ? <p className="w-full text-sm text-pw-muted">Completa el pago pendiente antes de confirmar: productos {currency.format(productBalance)} · envío {currency.format(shippingBalance)}.</p> : null}
-          </div>
+          </footer>
         </aside> : null}
       </div>
     </> : null}
