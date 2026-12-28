@@ -46,7 +46,7 @@ export function SaleDetailClient({ sale, client, isAdmin, busy, onSave, onClient
   const instagram = client?.instagram?.trim();
   const messenger = client?.messenger?.trim();
   const comments = client?.comments?.trim();
-  return <section className="rounded-2xl border border-pw-line bg-white p-5 shadow-sm sm:p-6" aria-labelledby="sale-client-title">
+  return <section className="rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5" aria-labelledby="sale-client-title">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 id="sale-client-title" className="text-base font-extrabold text-pw-ink">Clienta</h2>
       {client && (client.id === sale.clientId || isAdmin) ? (

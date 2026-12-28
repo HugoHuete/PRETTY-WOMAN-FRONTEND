@@ -2,8 +2,9 @@ import { DateFilter } from "../../shared/ui/date-filter";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { LoadingButton } from "../../shared/ui/loading-button";
+import { StatusBadge } from "../../shared/ui/status-badge";
 import { SelectControl } from "../../shared/ui/select-control";
-import { saleChannels, saleStatuses, paymentStatuses, saleCatalogLabel, type PatchSaleHeaderPayload, type SaleDetail } from "./sales-types";
+import { saleChannels, saleStatuses, paymentStatuses, saleCatalogLabel, saleTone, paymentTone, type PatchSaleHeaderPayload, type SaleDetail } from "./sales-types";
 
 function dateValue(value: string) {
   const date = new Date(value);
@@ -59,7 +60,7 @@ export function SaleDetailOverview({ sale, isAdmin, busy, onSave, onCancelSale, 
     if (saved) setEditing(false);
   };
 
-  return <section className="rounded-2xl border border-pw-line bg-white p-5 shadow-sm sm:p-6" aria-labelledby="sale-overview-title">
+  return <section className="rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5" aria-labelledby="sale-overview-title">
     <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 id="sale-overview-title" className="text-base font-extrabold text-pw-ink">Información general</h2>
@@ -72,11 +73,11 @@ export function SaleDetailOverview({ sale, isAdmin, busy, onSave, onCancelSale, 
       <label htmlFor="sale-detail-channel" className="grid gap-1.5 text-xs font-extrabold text-pw-muted">Canal de venta<SelectControl aria-label="Canal de venta" id="sale-detail-channel" value={channelId} options={saleChannels.map((channel) => ({ value: String(channel.id), label: channel.name }))} onChange={(event) => setChannelId(event.target.value)} /></label>
       <label htmlFor="sale-detail-comments" className="grid gap-1.5 text-xs font-extrabold text-pw-muted sm:col-span-2">Observaciones<textarea id="sale-detail-comments" rows={3} maxLength={500} value={comments} onChange={(event) => setComments(event.target.value)} placeholder="Agrega una nota sobre esta venta" className="rounded-lg border border-pw-line bg-white px-3 py-2.5 text-sm font-normal text-pw-ink focus-visible:outline-2 focus-visible:outline-pw-brand" /></label>
       <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" disabled={busy} onClick={() => setEditing(false)} className="min-h-10 rounded-lg border border-pw-line px-4 text-sm font-bold">Cancelar</button><button type="submit" disabled={busy || !saleDate} className="min-h-10 rounded-lg bg-pw-brand px-4 text-sm font-extrabold text-white disabled:opacity-60">{busy ? "Guardando…" : "Guardar cambios"}</button></div>
-    </form> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    </form> : <div className="grid min-w-0 grid-cols-2 gap-4 border-t border-pw-line pt-4 2xl:grid-cols-4">
       <div><p className="text-xs font-bold text-pw-muted">Fecha de venta</p><p className="mt-1 font-bold text-pw-ink">{formattedDate}</p></div>
       <div><p className="text-xs font-bold text-pw-muted">Canal</p><p className="mt-1 font-bold text-pw-ink">{saleCatalogLabel(sale.saleChannelId, saleChannels, sale.saleChannelName)}</p></div>
-      <div><p className="text-xs font-bold text-pw-muted">Estado de venta</p><p className="mt-1 font-bold text-pw-ink">{saleCatalogLabel(sale.saleStatusId, saleStatuses, sale.saleStatusName)}</p></div>
-      <div><p className="text-xs font-bold text-pw-muted">Estado de pago</p><p className="mt-1 font-bold text-pw-ink">{saleCatalogLabel(sale.salePaymentStatusId, paymentStatuses, sale.salePaymentStatusName)}</p></div>
+      <div><p className="text-xs font-bold text-pw-muted">Estado de venta</p><div className="mt-1 flex flex-wrap gap-1"><StatusBadge tone={saleTone(sale.saleStatusId)}>{saleCatalogLabel(sale.saleStatusId, saleStatuses, sale.saleStatusName)}</StatusBadge>{sale.hasPendingSelection && <StatusBadge tone="warning">Selección pendiente</StatusBadge>}</div></div>
+      <div><p className="text-xs font-bold text-pw-muted">Estado de pago</p><div className="mt-1"><StatusBadge tone={paymentTone(sale.salePaymentStatusId)}>{saleCatalogLabel(sale.salePaymentStatusId, paymentStatuses, sale.salePaymentStatusName)}</StatusBadge></div></div>
       {sale.comments ? <details className="col-span-full border-t border-pw-line pt-3"><summary className="cursor-pointer rounded text-sm font-bold focus-visible:outline-2 focus-visible:outline-pw-brand">Nota de la venta</summary><p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-pw-ink">{sale.comments}</p></details> : null}
     </div>}
     {confirmingCancel ? createPortal(<dialog ref={dialogRef} aria-labelledby="sale-cancel-title" aria-describedby="sale-cancel-description" onCancel={(event) => { event.preventDefault(); if (!busy) setConfirmingCancel(false); }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-pw-line bg-white p-0 text-pw-ink shadow-2xl backdrop:bg-black/50"><div className="space-y-4 p-5"><header className="flex items-start justify-between gap-3"><div><h2 id="sale-cancel-title" className="text-lg font-extrabold">¿Cancelar la venta #{sale.id}?</h2><p className="mt-1 text-sm text-pw-muted">Esta acción no se puede deshacer.</p></div><button type="button" aria-label="Cerrar" disabled={busy} onClick={() => setConfirmingCancel(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-pw-line text-xl disabled:opacity-50">×</button></header><p id="sale-cancel-description" className="text-sm leading-6 text-pw-muted">Se cancelarán los envíos pendientes y se liberarán las prendas del inventario. Primero debes reembolsar cualquier pago registrado. No se pueden cancelar ventas completadas ni envíos que ya fueron despachados.</p>{cancelError ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-800">{cancelError}</p> : null}<footer className="flex justify-end gap-2 border-t border-pw-line pt-4"><button type="button" disabled={busy} onClick={() => setConfirmingCancel(false)} className="min-h-10 rounded-lg border border-pw-line px-3 text-sm font-bold disabled:opacity-50">Volver</button><LoadingButton type="button" isLoading={busy} onClick={() => void confirmCancel()} className="min-h-10 bg-red-700 text-sm hover:bg-red-800">Cancelar venta</LoadingButton></footer></div></dialog>, document.body) : null}

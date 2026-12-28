@@ -24,15 +24,39 @@ export function SaleDetailSummary({ sale }: { sale: SaleDetail }) {
       {storeRate && storeRate > 0 ? <span className="whitespace-nowrap text-sm font-semibold text-pw-muted">US{usd.format(amount / storeRate)}</span> : null}
     </dd>
   );
-  return <section className="rounded-2xl border border-pw-line bg-white p-5 shadow-sm" aria-labelledby="sale-summary-title">
-    <header className="flex items-start justify-between gap-3"><div><h2 id="sale-summary-title" className="text-base font-extrabold text-pw-ink">Resumen</h2><p className="mt-1 text-sm text-pw-muted">{sale.productVariants.length} {sale.productVariants.length === 1 ? "prenda" : "prendas"}</p></div></header>
-    <dl className="mt-4 space-y-2 border-t border-pw-line pt-3 text-sm">
-      <div className="flex justify-between gap-3"><dt className="text-pw-muted">Subtotal</dt><dd className="font-bold tabular-nums">{money.format(sale.subtotal)}</dd></div>
-      <div className="flex justify-between gap-3"><dt className="text-pw-muted">Descuento</dt><dd className="font-bold tabular-nums">− {money.format(sale.totalDiscount)}</dd></div>
-      {sale.deliveries.length ? <div className="flex justify-between gap-3"><dt className="text-pw-muted">Envío cobrado</dt><dd className="font-bold tabular-nums">{money.format(shipping)}</dd></div> : null}
-      <div className="flex justify-between gap-3 border-t border-pw-line pt-3 text-base"><dt className="font-extrabold">Total</dt>{amounts(total)}</div>
-      <div className="flex justify-between gap-3"><dt className="text-pw-muted">Aplicado</dt><dd className="font-bold tabular-nums">{money.format(paid)}</dd></div>
-      <div className="flex justify-between gap-3 border-t border-pw-line pt-3"><dt className="font-extrabold">{label}</dt>{amounts(pendingAmount, refundDue || balance ? "text-pw-brand-deep" : "text-green-800")}</div>
-    </dl>
-  </section>;
+  return (
+    <section className="overflow-hidden rounded-xl border border-pw-line bg-pw-surface" aria-labelledby="sale-summary-title">
+      <h2 id="sale-summary-title" className="px-4 pt-4 text-base font-extrabold sm:px-5">Resumen de la venta</h2>
+      <dl className="text-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3.5 text-xl sm:px-5">
+          <dt className="text-sm font-semibold">Total</dt>
+          {amounts(total)}
+        </div>
+        <div className="space-y-2 border-t border-pw-line px-4 py-3.5 sm:px-5">
+          <div className="flex justify-between gap-3">
+            <dt className="text-pw-muted">Subtotal</dt>
+            <dd className="font-semibold tabular-nums">{money.format(sale.subtotal)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-pw-muted">Descuento</dt>
+            <dd className="font-semibold tabular-nums">− {money.format(sale.totalDiscount)}</dd>
+          </div>
+          {sale.deliveries.length > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-pw-muted">Envío cobrado</dt>
+              <dd className="font-semibold tabular-nums">{money.format(shipping)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-3">
+            <dt className="text-pw-muted">Aplicado</dt>
+            <dd className="font-semibold tabular-nums">{money.format(paid)}</dd>
+          </div>
+        </div>
+        <div className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-pw-line px-4 py-3 text-base sm:px-5 ${pendingAmount > 0 ? "bg-pw-brand-soft" : "bg-pw-canvas"}`}>
+          <dt className="font-bold">{label}</dt>
+          {amounts(pendingAmount)}
+        </div>
+      </dl>
+    </section>
+  );
 }

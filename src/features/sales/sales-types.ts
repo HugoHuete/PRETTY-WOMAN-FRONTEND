@@ -493,3 +493,6 @@ export function canAddSaleSelection(sale: SaleDetail) {
   return sale.saleChannelId !== 1 && [1, 2, 3].includes(sale.saleStatusId)
     && sale.deliveries.every((delivery) => [1, 3, 5].includes(delivery.deliveryStatusId));
 }
+
+export const saleTone = (id: number) => ({ 1: "warning", 2: "info", 3: "info", 4: "info", 5: "success", 6: "danger" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";
+export const paymentTone = (id: number) => ({ 1: "danger", 2: "warning", 3: "success", 4: "neutral" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";

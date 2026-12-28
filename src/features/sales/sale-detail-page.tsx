@@ -202,8 +202,11 @@ export function SaleDetailPage() {
     {!loading && error?.notFound ? <EmptyState title="No encontramos esta venta" description={error.message} action={<Link to="/sales">Volver a ventas</Link>} /> : null}
     {!loading && error && !error.forbidden && !error.notFound ? <ErrorState title="No pudimos cargar la venta" description={error.message} onRetry={() => setRetry((value) => value + 1)} /> : null}
     {!loading && sale ? <>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="min-w-0 space-y-5">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <aside className="min-w-0 self-start xl:sticky xl:top-5 xl:col-start-2 xl:row-start-1">
+          <SaleDetailSummary sale={sale} />
+        </aside>
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
           <SaleDetailOverview sale={sale} isAdmin={isAdmin} busy={busy} onSave={saveHeader} onCancelSale={cancelCurrentSale} cancelError={mutationError} />
           {mutationError ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{mutationError}</p> : null}
           <SaleDetailProducts sale={sale} products={products} isAdmin={isAdmin} busy={busy} onSave={saveProducts} onMoveToSelection={moveProductToSelection} mutationError={mutationError} />
@@ -217,7 +220,6 @@ export function SaleDetailPage() {
           </div>
           <SaleDetailPostSale key={sale.id} hash={location.hash} sale={sale} products={products} catalogLoading={catalogLoading} agencies={deliveryAgencies} terminals={terminals} isAdmin={isAdmin} busy={busy} onMutation={runMutation} />
         </div>
-        <aside className="min-w-0 space-y-5 self-start xl:sticky xl:top-5"><SaleDetailSummary sale={sale} /></aside>
       </div>
       {catalogLoading ? <p className="sr-only" role="status">Cargando datos de productos</p> : null}
     </> : null}

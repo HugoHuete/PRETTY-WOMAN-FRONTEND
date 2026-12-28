@@ -11,7 +11,7 @@ import { StatusBadge } from "../../shared/ui/status-badge";
 import { ShipmentClientDialog } from "../shipments/shipment-client-dialog";
 import { ApiRequestError, getSales } from "./sales-api";
 import { advancedSalesFilterKeys, buildSalesSearchParams, readSalesFilters } from "./sales-filter-state";
-import { paymentStatuses, saleChannels, saleStatuses, type SaleRecord, type SalesFilters } from "./sales-types";
+import { paymentStatuses, paymentTone, saleChannels, saleStatuses, saleTone, type SaleRecord, type SalesFilters } from "./sales-types";
 
 type AdvancedFilters = Pick<SalesFilters, (typeof advancedSalesFilterKeys)[number]>;
 const advancedFilterDelay = 650;
@@ -20,8 +20,6 @@ function normalizeAdvancedValue(key: keyof AdvancedFilters, value: string) {
 }
 
 const currency = new Intl.NumberFormat("es-NI", { style: "currency", currency: "NIO" });
-const saleTone = (id: number) => ({ 1: "warning", 2: "info", 3: "info", 4: "info", 5: "success", 6: "danger" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";
-const paymentTone = (id: number) => ({ 1: "danger", 2: "warning", 3: "success", 4: "neutral" }[id] ?? "neutral") as "success" | "warning" | "danger" | "info" | "neutral";
 function catalogName(id: number, fallback: string | null, options: readonly { id: number; name: string }[]) { return options.find((option) => option.id === id)?.name ?? fallback ?? "—"; }
 const dateTime = new Intl.DateTimeFormat("es-NI", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit",

@@ -54,7 +54,7 @@ function AddPaymentDialog({ productBalance, shippingBalance, deliveryId, termina
       aria-labelledby="sale-payment-dialog-title"
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
       onClick={(event) => { if (!busy && event.target === event.currentTarget) onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-pw-line bg-white p-0 text-pw-ink shadow-2xl backdrop:bg-black/50"
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-pw-line bg-pw-surface p-0 text-pw-ink shadow-2xl backdrop:bg-black/50"
     >
       <PaymentDialogContent
         title="Registrar pago"
@@ -103,7 +103,7 @@ export function SaleDetailPayments({ sale, isAdmin, busy, terminals, onAdd, onUp
   const shippingBalance = Math.max(0, round((delivery?.shippingChargedToClient ?? 0) - deliveryShippingPaid));
   const due = round(productBalance + shippingBalance);
   const canAdd = sale.saleStatusId !== 6 && due > 0;
-  return <section className="rounded-2xl border border-pw-line bg-white p-5 shadow-sm sm:p-6" aria-labelledby="sale-payments-title"><header className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 id="sale-payments-title" className="text-base font-extrabold">Pagos</h2></div>{canAdd ? <button type="button" disabled={busy} onClick={() => setAdding(true)} aria-label="Registrar pago" title="Registrar pago" className="grid size-10 place-items-center rounded-lg text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:opacity-50"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button> : null}</header>
+  return <section className="rounded-xl border border-pw-line bg-pw-surface p-4 sm:p-5" aria-labelledby="sale-payments-title"><header className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 id="sale-payments-title" className="text-base font-extrabold">Pagos</h2></div>{canAdd ? <button type="button" disabled={busy} onClick={() => setAdding(true)} aria-label="Registrar pago" title="Registrar pago" className="grid size-10 place-items-center rounded-lg text-pw-brand-deep hover:bg-pw-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pw-brand disabled:opacity-50"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button> : null}</header>
     <div className="grid gap-2 rounded-xl bg-pw-canvas p-3 sm:grid-cols-3"><div><span className="block text-xs text-pw-muted">Aplicado a productos</span><strong className="text-sm tabular-nums">{money.format(Math.max(0, productsPaid))}</strong></div><div><span className="block text-xs text-pw-muted">Aplicado al envío</span><strong className="text-sm tabular-nums">{money.format(Math.max(0, shippingPaid))}</strong></div><div><span className="block text-xs text-pw-muted">Por pagar</span><strong className="text-sm tabular-nums">{money.format(due)}</strong></div></div>
     {movements.length ? <ul aria-label="Movimientos de pago" className="mt-3 divide-y divide-pw-line">
       {movements.map((movement) => {
